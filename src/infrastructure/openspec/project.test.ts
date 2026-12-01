@@ -55,8 +55,7 @@ describe('OpenSpecService', () => {
     expect(element?.requirement?.body).toContain('SHALL');
   });
 
-  it('compares a modified delta requirement with the current specification', async () => {
-    const { service } = await setup();
+  it('compares a modified delta requirement with the current specification', async () => {    const { service } = await setup();
     const index = await service.loadProject();
     const modified = index.search.find(
       (entry) => entry.kind === 'delta-requirement' && entry.operation === 'MODIFIED',
@@ -65,6 +64,16 @@ describe('OpenSpecService', () => {
     expect(comparison.status).toBe('ok');
     expect(comparison.current?.title).toBe('Create task');
     expect(comparison.scenarios.some((scenario) => scenario.kind === 'added')).toBe(true);
+  });
+
+  it('serves the project configuration settings', async () => {
+    const { service } = await setup();
+    await service.loadProject();
+    const element = await service.loadElement('config');
+    expect(element?.kind).toBe('config');
+    expect(element?.config?.path).toBe('openspec/config.yaml');
+    expect(element?.config?.values).toEqual({ schema: 'spec-driven' });
+    expect(element?.config?.text).toContain('spec-driven');
   });
 
   it('persists a review and invalidates it only after semantic changes', async () => {

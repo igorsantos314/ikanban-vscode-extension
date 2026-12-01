@@ -86,6 +86,7 @@ const index: OpenSpecIndex = {
   ],
   activeChanges: [],
   archivedChanges: [],
+  config: { path: 'openspec/config.yaml' },
   diagnostics: [],
   search: [
     {
@@ -120,6 +121,15 @@ const index: OpenSpecIndex = {
       contentHash: 'hash-sc',
       reviewable: true,
     },
+    {
+      key: 'config',
+      kind: 'config',
+      title: 'Project Configuration',
+      context: 'OpenSpec',
+      text: 'schema: spec-driven',
+      path: 'openspec/config.yaml',
+      reviewable: false,
+    },
   ],
 };
 
@@ -137,7 +147,7 @@ const element: OpenSpecElementDetail = {
 };
 
 function createClient(): BoardClientLike & { request: ReturnType<typeof vi.fn> } {
-  const request = vi.fn(async (type: string) => {
+  const request = vi.fn(async (type: string, payload: unknown) => {
     if (type === 'openspec/load') {
       return index;
     }
@@ -145,6 +155,23 @@ function createClient(): BoardClientLike & { request: ReturnType<typeof vi.fn> }
       return { records: [] };
     }
     if (type === 'openspec/element') {
+      if ((payload as { key?: string }).key === 'config') {
+        return {
+          key: 'config',
+          kind: 'config',
+          title: 'Project Configuration',
+          identifier: 'openspec/config.yaml',
+          breadcrumb: ['Project Configuration'],
+          source: { path: 'openspec/config.yaml' },
+          review: 'not-reviewed',
+          reviewable: false,
+          config: {
+            path: 'openspec/config.yaml',
+            text: 'schema: spec-driven\n',
+            values: { schema: 'spec-driven' },
+          },
+        } satisfies OpenSpecElementDetail;
+      }
       return element;
     }
     if (type === 'openspec/review/update') {
@@ -180,8 +207,15 @@ describe('OpenSpecExplorer', () => {
     expect(screen.getByText('an empty backlog')).toBeInTheDocument();
   });
 
-  it('searches content and shows contextual results', async () => {
+  it('shows OpenSpec project configuration settings', async () => {
     render(<OpenSpecExplorer client={createClient()} active />);
+    await userEvent.click(await screen.findByText('Project Configuration'));
+    expect(await screen.findByText('Settings')).toBeInTheDocument();
+    expect(screen.getByText('schema')).toBeInTheDocument();
+    expect(screen.getByText('spec-driven')).toBeInTheDocument();
+  });
+
+  it('searches content and shows contextual results', async () => {    render(<OpenSpecExplorer client={createClient()} active />);
     const search = await screen.findByLabelText('Search OpenSpec');
     await userEvent.type(search, 'deadline');
     await waitFor(() => expect(screen.getByText('Create a task')).toBeInTheDocument(), {

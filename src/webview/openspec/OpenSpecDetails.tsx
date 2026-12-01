@@ -4,6 +4,7 @@ import type {
   OpenSpecCapabilityDetail,
   OpenSpecChangeDetail,
   OpenSpecComparison,
+  OpenSpecConfigDetail,
   OpenSpecDeltaOperation,
   OpenSpecElementDetail,
   OpenSpecIndex,
@@ -289,6 +290,8 @@ function ElementBody({
           actions={actions}
         />
       ) : null;
+    case 'config':
+      return element.config ? <ConfigView config={element.config} /> : null;
     default:
       return null;
   }
@@ -930,8 +933,57 @@ function OperationBadge({ operation }: { operation: OpenSpecDeltaOperation }) {
   );
 }
 
-function Unavailable({ name }: { name: string }) {
-  return <p className="os-unavailable">{name} is not available for this change.</p>;
+function ConfigView({ config }: { config: OpenSpecConfigDetail }) {
+  const entries = flattenConfig(config.values);
+  return (
+    <div className="os-config">
+      <p className="os-subtitle">
+        Read-only OpenSpec project configuration discovered at <code>{config.path}</code>.
+      </p>
+      {config.error ? (
+        <p className="os-review-warning" role="status">
+          The configuration could not be parsed: {config.error}
+        </p>
+      ) : null}
+      {entries.length > 0 ? (
+        <section className="os-section">
+          <h2 className="os-section-title">Settings</h2>
+          <dl className="os-config-list">
+            {entries.map(([key, value]) => (
+              <div key={key} className="os-config-row">
+                <dt>{key}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
+      <section className="os-section">
+        <h2 className="os-section-title">Raw configuration</h2>
+        <pre className="os-block-code">
+          <code>{config.text}</code>
+        </pre>
+      </section>
+    </div>
+  );
+}
+
+function flattenConfig(value: unknown, prefix = ''): Array<[string, string]> {
+  if (value === null || value === undefined) {
+    return prefix ? [[prefix, '—']] : [];
+  }
+  if (Array.isArray(value)) {
+    return [[prefix || 'value', value.map((entry) => String(entry)).join(', ')]];
+  }
+  if (typeof value === 'object') {
+    return Object.entries(value as Record<string, unknown>).flatMap(([key, entry]) =>
+      flattenConfig(entry, prefix ? `${prefix}.${key}` : key),
+    );
+  }
+  return [[prefix || 'value', String(value)]];
+}
+
+function Unavailable({ name }: { name: string }) {  return <p className="os-unavailable">{name} is not available for this change.</p>;
 }
 
 function kindLabel(kind: OpenSpecElementDetail['kind']): string {
@@ -948,6 +1000,8 @@ function kindLabel(kind: OpenSpecElementDetail['kind']): string {
       return 'Artifact';
     case 'delta-requirement':
       return 'Delta requirement';
+    case 'config':
+      return 'Project configuration';
   }
 }
 

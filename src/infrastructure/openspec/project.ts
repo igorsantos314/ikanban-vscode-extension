@@ -22,7 +22,9 @@ import {
   changeKey,
   displayName,
 } from '../../shared/openspecDisplay';
+import { parse as parseYaml } from 'yaml';
 import type { OpenSpecScan } from './scanner';
+import type { OpenSpecFile } from './scanner';
 import { OpenSpecParseCache } from './parseCache';
 import {
   buildChangeDetails,
@@ -151,6 +153,10 @@ export function buildOpenSpecProject(
     }
   }
 
+  if (scan.config) {
+    elements.set('config', configElement(scan.config));
+  }
+
   const index = buildIndex(scan, [...capabilities.values()], [...changes.values()], diagnostics);
   return { index, capabilities, changes, elements, reviews: new Map() };
 }
@@ -257,8 +263,7 @@ function buildIndex(
   }
 
   for (const change of changes) {
-    search.push({
-      key: changeKey(change.name),
+    search.push({      key: changeKey(change.name),
       kind: 'change',
       title: change.title,
       context: change.active ? 'Active Changes' : 'Archived Changes',
@@ -305,6 +310,18 @@ function buildIndex(
         });
       }
     }
+  }
+
+  if (scan.config) {
+    search.push({
+      key: 'config',
+      kind: 'config',
+      title: 'Project Configuration',
+      context: 'OpenSpec',
+      text: scan.config.text,
+      path: scan.config.relativePath,
+      reviewable: false,
+    });
   }
 
   return {
@@ -366,8 +383,33 @@ function toChangeSummary(change: OpenSpecChangeDetail): OpenSpecChangeSummary {
   };
 }
 
-function capabilityPathFromSpec(relativePath: string): string | undefined {
-  const prefix = 'openspec/specs/';
+function configElement(file: OpenSpecFile): OpenSpecElementDetail {
+  let values: unknown;
+  let error: string | undefined;
+  try {
+    values = parseYaml(file.text);
+  } catch (caught) {
+    error = caught instanceof Error ? caught.message : 'The configuration could not be parsed.';
+  }
+  return {
+    key: 'config',
+    kind: 'config',
+    title: 'Project Configuration',
+    identifier: file.relativePath,
+    breadcrumb: ['Project Configuration'],
+    source: { path: file.relativePath },
+    review: 'not-reviewed',
+    reviewable: false,
+    config: {
+      path: file.relativePath,
+      text: file.text,
+      ...(values !== undefined ? { values } : {}),
+      ...(error ? { error } : {}),
+    },
+  };
+}
+
+function capabilityPathFromSpec(relativePath: string): string | undefined {  const prefix = 'openspec/specs/';
   if (!relativePath.startsWith(prefix) || !relativePath.endsWith('/spec.md')) {
     return undefined;
   }

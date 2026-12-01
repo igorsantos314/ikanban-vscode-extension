@@ -204,7 +204,7 @@ export interface OpenSpecProjectCounts {
 
 export interface OpenSpecSearchEntry {
   key: string;
-  kind: 'capability' | 'requirement' | 'scenario' | 'change' | 'artifact' | 'delta-requirement';
+  kind: 'capability' | 'requirement' | 'scenario' | 'change' | 'artifact' | 'delta-requirement' | 'config';
   title: string;
   context: string;
   text: string;
@@ -293,6 +293,13 @@ export interface OpenSpecComparison {
   scenarios: OpenSpecScenarioDiff[];
 }
 
+export interface OpenSpecConfigDetail {
+  path: string;
+  text: string;
+  values?: unknown;
+  error?: string;
+}
+
 export interface OpenSpecElementDetail {
   key: string;
   kind:
@@ -301,7 +308,8 @@ export interface OpenSpecElementDetail {
     | 'scenario'
     | 'change'
     | 'artifact'
-    | 'delta-requirement';
+    | 'delta-requirement'
+    | 'config';
   title: string;
   identifier: string;
   breadcrumb: string[];
@@ -316,6 +324,7 @@ export interface OpenSpecElementDetail {
   change?: OpenSpecChangeDetail;
   artifact?: OpenSpecArtifactDetail;
   delta?: OpenSpecDeltaRequirement;
+  config?: OpenSpecConfigDetail;
   deltaOperation?: OpenSpecDeltaOperation;
   changeName?: string;
 }

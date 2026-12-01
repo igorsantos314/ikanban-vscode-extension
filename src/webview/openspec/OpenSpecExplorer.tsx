@@ -165,7 +165,7 @@ export function OpenSpecExplorer({
     (key: string) => {
       selectedRef.current = key;
       dispatch({ type: 'select', key });
-      if (key === 'config' || key.startsWith('group:') || key.startsWith('delta-capability:')) {
+      if (key.startsWith('group:') || key.startsWith('delta-capability:')) {
         return;
       }
       void loadElement(key);

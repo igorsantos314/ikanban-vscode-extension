@@ -2166,3 +2166,34 @@ textarea:focus-visible,
   padding: 4px 8px 4px 28px;
   font-size: 11px;
 }
+
+.os-config-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  border: 1px solid var(--ikanban-border);
+  border-radius: var(--ikanban-radius-md);
+  overflow: hidden;
+}
+
+.os-config-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 32%) minmax(0, 1fr);
+  gap: 12px;
+  background: var(--ikanban-card);
+  padding: 6px 10px;
+}
+
+.os-config-row dt {
+  color: var(--ikanban-muted);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.os-config-row dd {
+  margin: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

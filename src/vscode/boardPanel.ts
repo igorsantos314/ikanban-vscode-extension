@@ -12,7 +12,8 @@ import {
   type WebviewPanel,
 } from 'vscode';
 import type { BoardSnapshot } from '../shared/board';
-import type { BoardPushMessage, ProtocolResponse } from '../shared/protocol';
+import type { OpenSpecIndex } from '../shared/openspec';
+import type { ProtocolResponse, WebviewPushMessage } from '../shared/protocol';
 import type { BoardSession } from './session';
 import { BoardWatcher } from './boardWatcher';
 import type { DiagnosticsManager } from './diagnosticsManager';
@@ -22,6 +23,9 @@ import {
   type ProtocolFileRange,
   type RouterHost,
 } from './messageRouter';
+import { OpenSpecMessageRouter } from './openspecMessageRouter';
+import { OpenSpecWatcher } from './openspecWatcher';
+import { PanelMessageRouter } from './panelMessageRouter';
 import { buildMissingAssetsHtml, buildWebviewHtml } from './webviewHtml';
 
 export interface BoardPanelDependencies {
@@ -31,6 +35,8 @@ export interface BoardPanelDependencies {
   output: OutputChannel;
 }
 
+export type PanelArea = 'board' | 'openSpec';
+
 export class BoardPanel {
   private static current: BoardPanel | undefined;
 
@@ -38,12 +44,16 @@ export class BoardPanel {
     return BoardPanel.current;
   }
 
-  static async show(dependencies: BoardPanelDependencies): Promise<BoardPanel> {
+  static async show(
+    dependencies: BoardPanelDependencies,
+    area: PanelArea = 'board',
+  ): Promise<BoardPanel> {
     const rootKey = dependencies.session.rootUri.toString();
     if (BoardPanel.current) {
       if (BoardPanel.current.rootKey === rootKey) {
         BoardPanel.current.panel.reveal();
         await BoardPanel.current.refresh();
+        await BoardPanel.current.activateArea(area);
         return BoardPanel.current;
       }
       BoardPanel.current.dispose();
@@ -59,7 +69,7 @@ export class BoardPanel {
         localResourceRoots: [distRoot(dependencies.extensionUri)],
       },
     );
-    const instance = new BoardPanel(panel, dependencies);
+    const instance = new BoardPanel(panel, dependencies, area);
     BoardPanel.current = instance;
     await instance.initialize();
     return instance;
@@ -78,7 +88,8 @@ export class BoardPanel {
 
   private readonly disposables: Disposable[] = [];
   private watcher: BoardWatcher | undefined;
-  private router: MessageRouter | undefined;
+  private openspecWatcher: OpenSpecWatcher | undefined;
+  private router: PanelMessageRouter | undefined;
   private readonly rootKey: string;
   private version = 0;
   private disposed = false;
@@ -86,6 +97,7 @@ export class BoardPanel {
   private constructor(
     private readonly panel: WebviewPanel,
     private readonly dependencies: BoardPanelDependencies,
+    private readonly area: PanelArea = 'board',
   ) {
     this.rootKey = dependencies.session.rootUri.toString();
   }
@@ -105,7 +117,30 @@ export class BoardPanel {
   async initialize(): Promise<void> {
     this.panel.webview.html = await this.html();
 
-    this.router = new MessageRouter(this.dependencies.session.service, this.routerHost());
+    const boardRouter = new MessageRouter(
+      this.dependencies.session.service,
+      this.routerHost(),
+    );
+    const openspecRouter = new OpenSpecMessageRouter(
+      this.dependencies.session.openspec,
+      {
+        post: async (message) => this.pushResponse(message),
+        canMutate: () => workspace.isTrusted,
+        log: (message, error) => this.log(message, error),
+      },
+    );
+    this.router = new PanelMessageRouter(
+      boardRouter,
+      openspecRouter,
+      (response) => this.pushResponse(response),
+    );
+    this.openspecWatcher = new OpenSpecWatcher(
+      this.dependencies.session.rootUri,
+      async (paths) => {
+        await this.refreshOpenSpec(paths);
+      },
+      (message, error) => this.log(message, error),
+    );
     this.watcher = new BoardWatcher(
       this.dependencies.session.rootUri,
       this.dependencies.session.store,
@@ -170,6 +205,29 @@ export class BoardPanel {
     await this.push({ type: 'board/updated', snapshot, version: ++this.version });
   }
 
+  async activateArea(area: PanelArea): Promise<void> {
+    if (area === 'openSpec') {
+      await this.refreshOpenSpec([]);
+    }
+    await this.push({ type: 'area/activated', area, version: ++this.version });
+  }
+
+  async refreshOpenSpec(paths: readonly string[]): Promise<OpenSpecIndex | undefined> {
+    if (this.disposed) {
+      return undefined;
+    }
+    try {
+      const index = await this.dependencies.session.openspec.refreshFromPaths(paths);
+      await this.push({ type: 'openspec/updated', index, version: ++this.version });
+      return index;
+    } catch (error) {
+      this.log('Could not refresh OpenSpec data', error);
+      const mapped = toProtocolError(error);
+      await this.push({ type: 'openspec/error', error: mapped, version: ++this.version });
+      return undefined;
+    }
+  }
+
   dispose(): void {
     if (this.disposed) {
       return;
@@ -184,6 +242,7 @@ export class BoardPanel {
     }
     this.disposed = true;
     this.watcher?.dispose();
+    this.openspecWatcher?.dispose();
     for (const disposable of this.disposables) {
       disposable.dispose();
     }
@@ -209,6 +268,7 @@ export class BoardPanel {
       scriptUri: this.panel.webview.asWebviewUri(script).toString(),
       styleUri: this.panel.webview.asWebviewUri(style).toString(),
       title: 'iKanban',
+      area: this.area,
     });
   }
 
@@ -242,11 +302,19 @@ export class BoardPanel {
     }
   }
 
-  private async push(message: BoardPushMessage): Promise<void> {
+  private async push(message: WebviewPushMessage): Promise<void> {
     try {
       await this.panel.webview.postMessage(message);
     } catch (error) {
       this.log('Could not post a message to the board webview', error);
+    }
+  }
+
+  private async pushResponse(message: ProtocolResponse): Promise<void> {
+    try {
+      await this.panel.webview.postMessage(message);
+    } catch (error) {
+      this.log('Could not post a protocol response to the board webview', error);
     }
   }
 

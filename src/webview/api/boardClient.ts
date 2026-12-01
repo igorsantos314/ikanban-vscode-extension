@@ -1,4 +1,8 @@
-import type { BoardPushMessage, ProtocolRequestType, ProtocolResponse } from '../../shared/protocol';
+import type {
+  ProtocolRequestType,
+  ProtocolResponse,
+  WebviewPushMessage,
+} from '../../shared/protocol';
 
 export interface VsCodeApiLike {
   postMessage(message: unknown): void;
@@ -6,7 +10,7 @@ export interface VsCodeApiLike {
 
 export interface BoardClientLike {
   request<T = unknown>(type: ProtocolRequestType, payload: unknown): Promise<T>;
-  subscribe(listener: (message: BoardPushMessage) => void): () => void;
+  subscribe(listener: (message: WebviewPushMessage) => void): () => void;
   dispose(): void;
 }
 
@@ -27,7 +31,7 @@ interface PendingRequest {
 
 export class BoardClient implements BoardClientLike {
   private readonly pending = new Map<string, PendingRequest>();
-  private readonly listeners = new Set<(message: BoardPushMessage) => void>();
+  private readonly listeners = new Set<(message: WebviewPushMessage) => void>();
   private readonly onMessage: (event: Event) => void;
   private lastPushVersion = -1;
   private disposed = false;
@@ -54,7 +58,7 @@ export class BoardClient implements BoardClientLike {
     });
   }
 
-  subscribe(listener: (message: BoardPushMessage) => void): () => void {
+  subscribe(listener: (message: WebviewPushMessage) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
@@ -67,7 +71,7 @@ export class BoardClient implements BoardClientLike {
   }
 
   private handleMessage(event: MessageEvent): void {
-    const message = event.data as ProtocolResponse | BoardPushMessage | undefined;
+    const message = event.data as ProtocolResponse | WebviewPushMessage | undefined;
     if (!message || typeof message !== 'object') {
       return;
     }
@@ -86,7 +90,13 @@ export class BoardClient implements BoardClientLike {
       return;
     }
 
-    if (message.type === 'board/updated' || message.type === 'board/error') {
+    if (
+      message.type === 'board/updated' ||
+      message.type === 'board/error' ||
+      message.type === 'openspec/updated' ||
+      message.type === 'openspec/error' ||
+      message.type === 'area/activated'
+    ) {
       if (message.version <= this.lastPushVersion) {
         return;
       }

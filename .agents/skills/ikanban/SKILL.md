@@ -17,6 +17,19 @@ This skill is a file-based contract. Any agent that can read and write workspace
 6. Ask for explicit confirmation before deleting tasks or content, or when the target column is ambiguous.
 7. Validate after the change, for example with the VS Code command `iKanban: Validate Board` or by checking the Problems panel.
 
+## OpenSpec Explorer
+
+iKanban also provides a read-only OpenSpec Explorer. Use it to read and review `openspec/` without treating the Markdown as board data.
+
+- Open it with the `OpenSpec` option in the iKanban webview or `iKanban: Open OpenSpec Explorer`.
+- The Explorer reads `openspec/specs`, active and archived `openspec/changes`, delta specs and `config.yaml`. It never creates, edits, moves, archives or applies OpenSpec documents.
+- The tree groups Specifications, Active Changes, Archived Changes and Project Configuration. Requirements show their scenarios; active changes expose Overview, Proposal, Specifications, Design and Tasks.
+- Scenario steps should be read as `GIVEN`/`WHEN`/`THEN`/`AND`/`BUT` when present. The Explorer preserves the original text and unknown sections; it does not summarize or invent requirements.
+- Human review state is local to iKanban and stored in `.ikanban/.openspec-review/reviews.json`. It is separate from the OpenSpec files and is not official OpenSpec approval, implementation completion or test evidence.
+- Review states are `Not Reviewed`, `Reviewed` and `Needs Revision`. When a reviewed element's semantic content changes, the Explorer marks it `Content Updated` and keeps earlier notes as previous-version notes.
+- Comparing a modified requirement is read-only. If the original requirement is missing or ambiguous, report the warning instead of guessing.
+- Do not edit OpenSpec source files from this workflow and do not convert changes into Kanban cards automatically.
+
 ## Storage layout
 
 ```text

@@ -31,6 +31,8 @@ import {
 } from './vscode/homeState';
 import { HomeViewProvider } from './vscode/homeView';
 import { MessageRouter } from './vscode/messageRouter';
+import { OpenSpecMessageRouter } from './vscode/openspecMessageRouter';
+import { PanelMessageRouter } from './vscode/panelMessageRouter';
 import { createBoardSession, type BoardSession } from './vscode/session';
 import {
   WorkspaceResolver,
@@ -43,6 +45,7 @@ const HOME_DEBOUNCE_MS = 250;
 export interface IkanbanApi {
   initialize(): Promise<BoardSnapshot>;
   open(): Promise<BoardSnapshot>;
+  openSpecExplorer(): Promise<void>;
   validate(): Promise<BoardSnapshot>;
   refresh(): Promise<BoardSnapshot>;
   dispatch(raw: unknown): Promise<ProtocolResponse>;
@@ -195,6 +198,21 @@ export function activate(context: ExtensionContext): IkanbanApi {
     return snapshot;
   };
 
+  const openSpecExplorer = async (): Promise<void> => {
+    const folder = await resolveFolder();
+    const session = getSession(folder);
+    await session.openspec.loadProject();
+    await BoardPanel.show(
+      {
+        extensionUri: context.extensionUri,
+        session,
+        diagnostics,
+        output,
+      },
+      'openSpec',
+    );
+  };
+
   const refresh = async (): Promise<BoardSnapshot> => {
     const folder = await resolveFolder();
     const session = getSession(folder);
@@ -280,6 +298,7 @@ export function activate(context: ExtensionContext): IkanbanApi {
   const api: IkanbanApi = {
     initialize,
     open,
+    openSpecExplorer,
     validate,
     refresh,
     getOpenPanelCount: () => (BoardPanel.currentPanel ? 1 : 0),
@@ -288,7 +307,7 @@ export function activate(context: ExtensionContext): IkanbanApi {
     dispatch: async (raw) => {
       const folder = await resolveFolder();
       const session = getSession(folder);
-      const router = new MessageRouter(session.service, {
+      const boardRouter = new MessageRouter(session.service, {
         post: () => undefined,
         openFile: async (uri, range) => {
           const document = await workspace.openTextDocument(Uri.parse(uri));
@@ -306,7 +325,13 @@ export function activate(context: ExtensionContext): IkanbanApi {
         canMutate: () => workspace.isTrusted,
         log: (message, error) => logTechnical(output, message, error),
       });
-      return router.handleRequest(raw);
+      const openspecRouter = new OpenSpecMessageRouter(session.openspec, {
+        post: () => undefined,
+        canMutate: () => workspace.isTrusted,
+        log: (message, error) => logTechnical(output, message, error),
+      });
+      const router = new PanelMessageRouter(boardRouter, openspecRouter, () => undefined);
+      return router.handle(raw);
     },
   };
 
@@ -329,6 +354,7 @@ export function activate(context: ExtensionContext): IkanbanApi {
       void window.showInformationMessage('iKanban board initialized.');
     }),
     command('ikanban.open', open),
+    command('ikanban.openSpecExplorer', openSpecExplorer),
     command('ikanban.createTask', createTask),
     command('ikanban.validate', validate, (result) => {
       const snapshot = result as BoardSnapshot;

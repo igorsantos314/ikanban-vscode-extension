@@ -79,6 +79,7 @@ suite('iKanban extension', () => {
     for (const command of [
       'ikanban.initialize',
       'ikanban.open',
+      'ikanban.openSpecExplorer',
       'ikanban.createTask',
       'ikanban.validate',
       'ikanban.refresh',

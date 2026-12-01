@@ -55,6 +55,11 @@
         "category": "iKanban"
       },
       {
+        "command": "ikanban.openSpecExplorer",
+        "title": "Open OpenSpec Explorer",
+        "category": "iKanban"
+      },
+      {
         "command": "ikanban.createTask",
         "title": "Create New Task",
         "category": "iKanban"
@@ -114,6 +119,7 @@
     "build:release": "node scripts/build-release.mjs"
   },
   "dependencies": {
+    "markdown-it": "^14.3.3",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
@@ -125,6 +131,7 @@
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.12",
+    "@types/markdown-it": "^14.2.0",
     "@types/mocha": "^10.0.10",
     "@types/node": "24.x",
     "@types/react": "^19.3.0",

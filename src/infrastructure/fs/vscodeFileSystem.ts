@@ -14,14 +14,16 @@ import type {
 } from '../../application/ports';
 
 function mapType(type: FileType): PortFileType {
-  switch (type) {
-    case FileType.File:
-      return 'file';
-    case FileType.Directory:
-      return 'directory';
-    default:
-      return 'unknown';
+  if ((type & FileType.SymbolicLink) !== 0) {
+    return 'symlink';
   }
+  if ((type & FileType.Directory) !== 0) {
+    return 'directory';
+  }
+  if ((type & FileType.File) !== 0) {
+    return 'file';
+  }
+  return 'unknown';
 }
 
 function mapStat(stat: VscodeFileStat): FileStat {

@@ -38,6 +38,9 @@ export function uriForPath(fsPath: string): UriLike {
 }
 
 function entryType(type: import('node:fs').Dirent): FileType {
+  if (type.isSymbolicLink()) {
+    return 'symlink';
+  }
   if (type.isFile()) {
     return 'file';
   }

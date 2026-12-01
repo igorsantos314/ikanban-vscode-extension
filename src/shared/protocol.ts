@@ -3,6 +3,7 @@ import { PRIORITIES } from '../domain/types';
 import { TAG_IDS } from '../domain/tags';
 import { isoTimestampSchema } from '../infrastructure/yaml/schemas';
 import type { BoardSnapshot } from './board';
+import type { OpenSpecIndex } from './openspec';
 
 const emptyPayload = z.object({}).strict();
 
@@ -281,6 +282,49 @@ const taskPage = z.object({
     .strict(),
 });
 
+const openspecLoad = z.object({
+  type: z.literal('openspec/load'),
+  requestId: z.string().min(1),
+  payload: emptyPayload,
+});
+
+const openspecElement = z.object({
+  type: z.literal('openspec/element'),
+  requestId: z.string().min(1),
+  payload: z.object({ key: z.string().min(1) }).strict(),
+});
+
+const openspecCompare = z.object({
+  type: z.literal('openspec/compare'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      capabilityPath: z.string().min(1),
+      requirementKey: z.string().min(1),
+    })
+    .strict(),
+});
+
+const openspecReviewLoad = z.object({
+  type: z.literal('openspec/review/load'),
+  requestId: z.string().min(1),
+  payload: emptyPayload,
+});
+
+const openspecReviewUpdate = z.object({
+  type: z.literal('openspec/review/update'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      document: z.string().min(1),
+      elementKey: z.string().min(1),
+      kind: z.enum(['requirement', 'scenario']),
+      state: z.enum(['not-reviewed', 'reviewed', 'needs-revision']),
+      note: z.string().optional(),
+    })
+    .strict(),
+});
+
 export const protocolRequestSchema = z.discriminatedUnion('type', [
   boardLoad,
   boardInitialize,
@@ -302,6 +346,11 @@ export const protocolRequestSchema = z.discriminatedUnion('type', [
   checklistItemDelete,
   checklistItemToggle,
   fileOpen,
+  openspecLoad,
+  openspecElement,
+  openspecCompare,
+  openspecReviewLoad,
+  openspecReviewUpdate,
 ]);
 
 export type ProtocolRequest = z.infer<typeof protocolRequestSchema>;
@@ -324,6 +373,7 @@ export const MUTATION_TYPES: ReadonlySet<ProtocolRequestType> = new Set([
   'checklistItem/update',
   'checklistItem/delete',
   'checklistItem/toggle',
+  'openspec/review/update',
 ]);
 
 export interface ProtocolError {
@@ -350,6 +400,12 @@ export function createErrorResponse(
 export type BoardPushMessage =
   | { type: 'board/updated'; snapshot: BoardSnapshot; version: number }
   | { type: 'board/error'; error: ProtocolError; version: number };
+
+export type WebviewPushMessage =
+  | BoardPushMessage
+  | { type: 'openspec/updated'; index: OpenSpecIndex; version: number }
+  | { type: 'openspec/error'; error: ProtocolError; version: number }
+  | { type: 'area/activated'; area: 'board' | 'openSpec'; version: number };
 
 export type ParsedProtocolRequest =
   | { ok: true; request: ProtocolRequest }

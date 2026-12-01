@@ -1,8 +1,13 @@
 import type { UriLike } from '../application/ports';
 import type { WorkspaceFolderLike } from './workspaceResolver';
 import { BoardService } from '../application/boardService';
+import { OpenSpecService } from '../application/openspec/openspecService';
 import { VscodeWorkspaceFileSystem } from '../infrastructure/fs/vscodeFileSystem';
 import { YamlFileStore } from '../infrastructure/fs/yamlFileStore';
+import { OpenSpecReviewStore } from '../infrastructure/openspec/reviewStore';
+import { buildOpenSpecProject } from '../infrastructure/openspec/project';
+import { OpenSpecParseCache } from '../infrastructure/openspec/parseCache';
+import { scanOpenSpec } from '../infrastructure/openspec/scanner';
 import { YamlBoardRepository } from '../infrastructure/repositories/yamlBoardRepository';
 import { YamlTaskRepository } from '../infrastructure/repositories/yamlTaskRepository';
 import { SystemClock, UuidGenerator } from '../infrastructure/system';
@@ -12,6 +17,7 @@ export interface BoardSession {
   rootName: string;
   store: YamlFileStore;
   service: BoardService;
+  openspec: OpenSpecService;
 }
 
 export function createBoardSession(folder: WorkspaceFolderLike): BoardSession {
@@ -27,5 +33,13 @@ export function createBoardSession(folder: WorkspaceFolderLike): BoardSession {
     ids: new UuidGenerator(),
     workspaceName: folder.name,
   });
-  return { rootUri: folder.uri, rootName: folder.name, store, service };
+  const reviewStore = new OpenSpecReviewStore(fs, folder.uri, folder.uri.toString());
+  const parseCache = new OpenSpecParseCache();
+  const openspec = new OpenSpecService({
+    loadModel: async () =>
+      buildOpenSpecProject(await scanOpenSpec(fs, folder.uri), parseCache),
+    reviewStore,
+    clock: new SystemClock(),
+  });
+  return { rootUri: folder.uri, rootName: folder.name, store, service, openspec };
 }

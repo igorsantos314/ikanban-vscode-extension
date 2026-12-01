@@ -2,8 +2,9 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardSnapshot, TaskView } from '../shared/board';
+import { emptyOpenSpecIndex } from '../shared/openspec';
 import type { BoardClientLike } from './api/boardClient';
-import type { BoardPushMessage, ProtocolRequestType } from '../shared/protocol';
+import type { BoardPushMessage, ProtocolRequestType, WebviewPushMessage } from '../shared/protocol';
 import { formatDeadline } from './formatDeadline';
 import { App } from './App';
 
@@ -89,7 +90,7 @@ function fakeClient(options: FakeOptions = {}) {  let listener: ((message: Board
     throw new Error(`Unhandled request: ${type}`);
   });
   const unsubscribe = vi.fn();
-  const subscribe = vi.fn((next: (message: BoardPushMessage) => void) => {
+  const subscribe = vi.fn((next: (message: WebviewPushMessage) => void) => {
     listener = next;
     return unsubscribe;
   });
@@ -101,8 +102,7 @@ function fakeClient(options: FakeOptions = {}) {  let listener: ((message: Board
   return {
     client,
     request,
-    push: (message: BoardPushMessage) => listener?.(message),
-    unsubscribe,
+    push: (message: BoardPushMessage) => listener?.(message),    unsubscribe,
   };
 }
 
@@ -129,8 +129,29 @@ describe('App', () => {
     await screen.findByText('My Project');
   });
 
-  it('renders board metadata, tags, priority and checklist progress', async () => {
-    const fixes = task();
+  it('switches between Board and OpenSpec and restores the board', async () => {
+    const user = userEvent.setup();
+    const client = fakeClient({
+      load: snapshot([task({ title: 'Keep me' })]),
+      onRequest: (type) => {
+        if (type === 'openspec/load') {
+          return emptyOpenSpecIndex('Workspace');
+        }
+        if (type === 'openspec/review/load') {
+          return { records: [] };
+        }
+        return undefined;
+      },
+    });
+    render(<App client={client.client} />);
+    expect(await screen.findByText('Keep me')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'OpenSpec' }));
+    expect(await screen.findByText('OpenSpec Explorer')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Board' }));
+    expect(await screen.findByText('Keep me')).toBeInTheDocument();
+  });
+
+  it('renders board metadata, tags, priority and checklist progress', async () => {    const fixes = task();
     const spec = task({
       id: '550e8400-e29b-41d4-a716-446655440010',
       title: 'Write spec',

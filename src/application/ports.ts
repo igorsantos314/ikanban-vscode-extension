@@ -13,7 +13,7 @@ export interface UriLike {
   toString(): string;
 }
 
-export type FileType = 'file' | 'directory' | 'unknown';
+export type FileType = 'file' | 'directory' | 'symlink' | 'unknown';
 
 export interface DirectoryEntry {
   name: string;

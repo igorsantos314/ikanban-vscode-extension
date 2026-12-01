@@ -79,6 +79,7 @@ suite('iKanban extension', () => {
     for (const command of [
       'ikanban.initialize',
       'ikanban.open',
+      'ikanban.openSpecExplorer',
       'ikanban.createTask',
       'ikanban.validate',
       'ikanban.refresh',
@@ -222,9 +223,15 @@ suite('iKanban extension', () => {
     const board = await read(boardUri);
     assert.match(board, /version: 1/);
     assert.match(board, /backlog/);
+    assert.match(board, /to-do/);
     assert.match(board, /in-progress/);
+    assert.match(board, /tests/);
+    assert.match(board, /review/);
     assert.match(board, /done/);
     await vscode.workspace.fs.stat(vscode.Uri.joinPath(root, '.ikanban', 'backlog', 'column.yaml'));
+    await vscode.workspace.fs.stat(vscode.Uri.joinPath(root, '.ikanban', 'to-do', 'column.yaml'));
+    await vscode.workspace.fs.stat(vscode.Uri.joinPath(root, '.ikanban', 'tests', 'column.yaml'));
+    await vscode.workspace.fs.stat(vscode.Uri.joinPath(root, '.ikanban', 'review', 'column.yaml'));
   });
 
   test('reuses a single board panel when opened repeatedly', async () => {
@@ -284,7 +291,7 @@ suite('iKanban extension', () => {
 
   test('skips the column picker when the board has one column', async () => {
     let snapshot = await request<BoardSnapshot>('board/initialize', {});
-    for (const id of ['in-progress', 'done']) {
+    for (const id of ['to-do', 'in-progress', 'tests', 'review', 'done']) {
       snapshot = await request<BoardSnapshot>('column/delete', {
         id,
         expectedBoardRevision: snapshot.board!.revision,
@@ -487,14 +494,14 @@ suite('iKanban extension', () => {
     assert.ok(snapshot.board);
 
     snapshot = await request<BoardSnapshot>('column/create', {
-      title: 'Review',
+      title: 'Archive',
       color: '#8b5cf6',
       expectedBoardRevision: snapshot.board.revision,
     });
-    assert.ok(snapshot.columns.some((column) => column.id === 'review'));
+    assert.ok(snapshot.columns.some((column) => column.id === 'archive'));
 
     let task = await request<TaskView>('task/create', {
-      columnId: 'review',
+      columnId: 'archive',
       title: 'End-to-end task',
       description: 'Persisted description',
       priority: 'high',
@@ -505,7 +512,7 @@ suite('iKanban extension', () => {
 
     task = await request<TaskView>('checklist/create', {
       taskId: task.id,
-      columnId: 'review',
+      columnId: 'archive',
       expectedRevision: task.revision,
       title: 'Steps',
     });
@@ -514,14 +521,14 @@ suite('iKanban extension', () => {
 
     task = await request<TaskView>('checklistItem/create', {
       taskId: task.id,
-      columnId: 'review',
+      columnId: 'archive',
       expectedRevision: task.revision,
       checklistId,
       text: 'First item',
     });
     task = await request<TaskView>('checklistItem/create', {
       taskId: task.id,
-      columnId: 'review',
+      columnId: 'archive',
       expectedRevision: task.revision,
       checklistId,
       text: 'Second item',
@@ -531,7 +538,7 @@ suite('iKanban extension', () => {
 
     task = await request<TaskView>('checklistItem/toggle', {
       taskId: task.id,
-      columnId: 'review',
+      columnId: 'archive',
       expectedRevision: task.revision,
       checklistId,
       itemId: firstItemId,
@@ -540,7 +547,7 @@ suite('iKanban extension', () => {
 
     snapshot = await request<BoardSnapshot>('task/move', {
       taskId: task.id,
-      fromColumnId: 'review',
+      fromColumnId: 'archive',
       toColumnId: 'done',
       targetIndex: 0,
       expectedRevision: task.revision,
@@ -588,12 +595,12 @@ suite('iKanban extension', () => {
     snapshot = await request<BoardSnapshot>('board/load', {});
     assert.ok(snapshot.board);
     snapshot = await request<BoardSnapshot>('column/delete', {
-      id: 'review',
+      id: 'archive',
       expectedBoardRevision: snapshot.board.revision,
     });
-    assert.ok(!snapshot.columns.some((column) => column.id === 'review'));
+    assert.ok(!snapshot.columns.some((column) => column.id === 'archive'));
     await assert.rejects(async () => {
-      await vscode.workspace.fs.stat(vscode.Uri.joinPath(root, '.ikanban', 'review'));
+      await vscode.workspace.fs.stat(vscode.Uri.joinPath(root, '.ikanban', 'archive'));
     });
   });
 });

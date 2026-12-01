@@ -4,6 +4,7 @@ export interface WebviewHtmlOptions {
   scriptUri: string;
   styleUri: string;
   title: string;
+  area?: 'board' | 'openSpec';
 }
 
 function escapeAttribute(value: string): string {
@@ -32,7 +33,7 @@ export function buildWebviewHtml(options: WebviewHtmlOptions): string {
   <link rel="stylesheet" href="${escapeAttribute(options.styleUri)}" />
   <title>${escapeAttribute(options.title)}</title>
 </head>
-<body>
+<body data-area="${escapeAttribute(options.area ?? 'board')}">
   <div id="root"></div>
   <script nonce="${escapeAttribute(options.nonce)}" src="${escapeAttribute(options.scriptUri)}"></script>
 </body>

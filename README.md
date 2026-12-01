@@ -47,8 +47,9 @@ For continuous Extension Host compilation use `npm run watch`; rebuild the webvi
 
 | Command | Description |
 |---|---|
-| `iKanban: Initialize Board` | Creates `.ikanban` with `board.yaml` and the default **Backlog**, **In Progress** and **Done** columns. Idempotent and never overwrites an existing board. |
+| `iKanban: Initialize Board` | Creates `.ikanban` with `board.yaml` and the default **Backlog**, **To Do**, **In Progress**, **Tests**, **Review** and **Done** columns. Idempotent and never overwrites an existing board. |
 | `iKanban: Open Board` | Opens or reveals the board panel and refreshes it from disk. Shows an initialization state when no board exists. |
+| `iKanban: Open OpenSpec Explorer` | Opens or reveals the shared iKanban panel in the OpenSpec area, or switches to it through the `OpenSpec` navigation option. |
 | `iKanban: Create New Task` | Prompts for an existing column and a title, creates the task at the top of that column with default fields (medium priority, no tags or checklists) and opens the board so details can be added in the task dialog. |
 | `iKanban: Validate Board` | Reloads the board, publishes diagnostics and reports an issue summary. |
 | `iKanban: Refresh Board` | Reloads the board and updates the open panel. |
@@ -88,7 +89,9 @@ Agents that discover `AGENTS.md` or `.agents/skills/` can then use the skill dir
 
 - create a task at the top of the backlog or any existing column;
 - update a task while preserving its ID and creation date;
-- move a task between columns to change its status;
+- move a task through `Backlog` → `To Do` → `In Progress` → `Tests` → `Review` → `Done`;
+- in `Tests`, write and run the required unit, integration and end-to-end tests, mocking persistence only at the end of the flow;
+- in `Review`, record a clear `## What was done` summary of the implementation, tests run and remaining risks;
 - reorder tasks within a column;
 - add, complete or remove checklist items;
 - delete a task.
@@ -96,6 +99,14 @@ Agents that discover `AGENTS.md` or `.agents/skills/` can then use the skill dir
 The skill documents the `.ikanban` layout, the full task schema, UUID rules, ISO 8601 UTC timestamps, position spacing, supported tags and the safety rules for direct edits. In particular, an agent must set `createdAt` and `updatedAt` when creating a task, keep `createdAt` unchanged afterwards, refresh `updatedAt` on every successful change or move, never add a status field, use only columns from `board.yaml` and validate the result. The extension's file watcher and Problems panel still report invalid external edits.
 
 The same skill file is useful to humans who want to edit the board by hand or write their own automation. See [Board storage format](#board-storage-format) for the exact YAML shape.
+
+## OpenSpec Explorer
+
+iKanban can also read an OpenSpec project from the selected workspace without modifying it. The `OpenSpec` navigation option in the iKanban webview and the `iKanban: Open OpenSpec Explorer` command open the same panel in a semantic documentation view.
+
+The Explorer discovers `openspec/specs`, active changes, archived changes and `config.yaml` locally. It builds a tree of capabilities, requirements, scenarios, proposals, designs, delta specs and tasks; the details panel shows requirement cards, GIVEN/WHEN/THEN scenario steps, change dashboards, task progress and requirement comparisons. Structured, Document and Focus reading modes are available, and `Open Source File` opens the original Markdown at the selected element.
+
+All OpenSpec documents remain read-only and authoritative. The Explorer never creates, edits, archives or applies a change. Human review state such as `Reviewed`, `Needs Revision`, notes and `Content Updated` is stored separately in `.ikanban/.openspec-review/reviews.json`; it never changes source Markdown and is not OpenSpec approval or proof that implementation or tests are complete. Review records are scoped to the selected workspace, and an untrusted workspace cannot write them. The Explorer works offline and does not require an AI service.
 
 ## Spec-Driven Development
 
@@ -175,7 +186,13 @@ All board data lives inside the selected workspace folder:
   backlog/
     column.yaml
     <task-uuid>.yaml
+  to-do/
+    column.yaml
   in-progress/
+    column.yaml
+  tests/
+    column.yaml
+  review/
     column.yaml
   done/
     column.yaml
@@ -190,7 +207,10 @@ version: 1
 name: My Project
 columns:
   - backlog
+  - to-do
   - in-progress
+  - tests
+  - review
   - done
 ```
 
@@ -285,7 +305,7 @@ npm run test:unit          # domain, YAML, persistence, protocol, React tests
 npm run test:integration   # real VS Code extension host tests
 npm run test               # both
 npm run check              # type checks + lint + unit tests
-npm run build:release      # clean + check + integration + VSIX package
+npm run build:release      # clean + check + integration + VSIX package + web download
 ```
 
 The unit suite includes real-file persistence tests against temporary directories, YAML round-trips for accents, emoji, CJK, quotes, reserved-looking words, multiline and HTML-like text, and React Testing Library tests for the board, task dialog, tags, checklists, validation panel and accessible modal behavior. The extension suite runs a real VS Code Extension Host against a fixture workspace and verifies initialization, commands, diagnostics and an end-to-end column/task/checklist/move/reload/delete flow.
@@ -303,7 +323,7 @@ npm run package
 
 `npm run build` compiles the Extension Host to `out/` and the webview to `dist/webview/assets/index.js` and `index.css`. `npm run package` builds and produces a `.vsix` with `vsce`. The package includes `out/**` and `dist/**` and excludes sources, tests, OpenSpec files and source maps.
 
-`npm run build:release` runs the local release pipeline: clean, type checks, lint, unit tests, integration tests and packaging. It prints the version, VSIX path, size and SHA256 at the end; the artifact is created in the repository root as `ikanban-<version>.vsix`.
+`npm run release` (or `npm run build:release`) runs the local release pipeline: clean, type checks, lint, unit tests, integration tests and packaging. It prints the version, VSIX path, size and SHA256 at the end; the artifact is created in the repository root as `ikanban-<version>.vsix`. The same step publishes the download for the landing page: it copies the VSIX and a `.sha256` checksum to `web/downloads/`, writes `web/release.json` and updates the release block in `web/index.html` with the version, file size, direct download link and SHA256.
 
 ## Known limitations
 

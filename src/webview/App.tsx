@@ -12,7 +12,7 @@ import {
 } from '@dnd-kit/core';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { BoardSnapshot, ColumnView, TaskPage, TaskView } from '../shared/board';
-import type { BoardPushMessage } from '../shared/protocol';
+import type { WebviewPushMessage } from '../shared/protocol';
 import {
   ApiError,
   createWebviewBoardClient,
@@ -31,6 +31,8 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { TaskCardOverlay, type KeyboardMoveDirection } from './components/TaskCard';
 import { TaskDialog, type TaskDialogPayload, type TaskDialogTaskRef } from './components/TaskDialog';
 import { ValidationPanel } from './components/ValidationPanel';
+import { ProductNav } from './components/ProductNav';
+import { OpenSpecExplorer } from './openspec/OpenSpecExplorer';
 import {
   boardReducer,
   initialBoardState,
@@ -44,6 +46,9 @@ export function App({ client }: { client?: BoardClientLike }) {
   const ownedClient = useMemo(() => (client ? undefined : createWebviewBoardClient()), [client]);
   const boardClient = client ?? ownedClient;
   const [state, dispatch] = useReducer(boardReducer, initialBoardState);
+  const [activeArea, setActiveArea] = useState<'board' | 'openSpec'>(() =>
+    document.body.dataset.area === 'openSpec' ? 'openSpec' : 'board',
+  );
   const [moveInProgress, setMoveInProgress] = useState(false);
   const deletedTaskIdsRef = useRef(new Set<string>());
   const loadingPagesRef = useRef(new Set<string>());
@@ -66,11 +71,13 @@ export function App({ client }: { client?: BoardClientLike }) {
           dispatch({ type: 'failed', message: messageOf(error) });
         }
       });
-    const unsubscribe = boardClient.subscribe((message: BoardPushMessage) => {
+    const unsubscribe = boardClient.subscribe((message: WebviewPushMessage) => {
       if (message.type === 'board/updated') {
         dispatch({ type: 'loaded', snapshot: message.snapshot });
-      } else {
+      } else if (message.type === 'board/error') {
         dispatch({ type: 'banner', banner: { kind: 'error', message: message.error.message } });
+      } else if (message.type === 'area/activated') {
+        setActiveArea(message.area);
       }
     });
     return () => {
@@ -479,6 +486,8 @@ export function App({ client }: { client?: BoardClientLike }) {
 
   return (
     <div className="flex h-full flex-col">
+      <ProductNav active={activeArea} onChange={setActiveArea} />
+      <div className="flex min-h-0 flex-1 flex-col" hidden={activeArea !== 'board'}>
       {state.banner ? (
         <div className={`banner banner-${state.banner.kind}`} role="status">
           <span className="flex-1">{state.banner.message}</span>
@@ -671,6 +680,10 @@ export function App({ client }: { client?: BoardClientLike }) {
         />
       ) : null}
 
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col" hidden={activeArea !== 'openSpec'}>
+        <OpenSpecExplorer client={boardClient} active={activeArea === 'openSpec'} />
+      </div>
     </div>
   );
 }

@@ -71,7 +71,10 @@ export class MessageRouter {
       );
     }
 
-    const request = parsed.request;
+    return this.handleParsedRequest(parsed.request);
+  }
+
+  async handleParsedRequest(request: ProtocolRequest): Promise<ProtocolResponse> {
     if (this.inFlight.has(request.requestId)) {
       return createErrorResponse(
         request.requestId,

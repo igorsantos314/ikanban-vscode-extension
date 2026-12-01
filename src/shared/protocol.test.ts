@@ -115,6 +115,7 @@ describe('webview protocol', () => {
   it('classifies every mutating request', () => {
     expect(MUTATION_TYPES.has('task/create')).toBe(true);
     expect(MUTATION_TYPES.has('checklistItem/toggle')).toBe(true);
+    expect(MUTATION_TYPES.has('openspec/review/update')).toBe(true);
     expect(MUTATION_TYPES.has('board/load')).toBe(false);
     expect(MUTATION_TYPES.has('board/validate')).toBe(false);
     expect(MUTATION_TYPES.has('file/open')).toBe(false);
@@ -169,6 +170,66 @@ describe('task page protocol', () => {
         requestId: 'page-3',
         type: 'task/page',
         payload: { columnId: 'backlog', cursor: null },
+      }).ok,
+    ).toBe(false);
+  });
+});
+
+describe('OpenSpec protocol', () => {
+  it('parses OpenSpec load, element and comparison requests', () => {
+    expect(
+      parseProtocolRequest({ requestId: 'os-1', type: 'openspec/load', payload: {} }).ok,
+    ).toBe(true);
+    expect(
+      parseProtocolRequest({
+        requestId: 'os-2',
+        type: 'openspec/element',
+        payload: { key: 'requirement:doc#one' },
+      }).ok,
+    ).toBe(true);
+    expect(
+      parseProtocolRequest({
+        requestId: 'os-3',
+        type: 'openspec/compare',
+        payload: { capabilityPath: 'task-management', requirementKey: 'req' },
+      }).ok,
+    ).toBe(true);
+  });
+
+  it('parses and validates review updates', () => {
+    expect(
+      parseProtocolRequest({
+        requestId: 'os-4',
+        type: 'openspec/review/update',
+        payload: {
+          document: 'openspec/specs/task/spec.md',
+          elementKey: 'requirement:one',
+          kind: 'requirement',
+          state: 'reviewed',
+          note: 'ok',
+        },
+      }).ok,
+    ).toBe(true);
+    expect(
+      parseProtocolRequest({
+        requestId: 'os-5',
+        type: 'openspec/review/update',
+        payload: {
+          document: 'doc.md',
+          elementKey: 'requirement:one',
+          kind: 'requirement',
+          state: 'approved',
+        },
+      }).ok,
+    ).toBe(false);
+  });
+
+  it('rejects unknown fields in OpenSpec payloads', () => {
+    expect(
+      parseProtocolRequest({
+        requestId: 'os-6',
+        type: 'openspec/load',
+        payload: { extra: true },
       }).ok,
     ).toBe(false);
   });

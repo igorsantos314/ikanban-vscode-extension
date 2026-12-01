@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `npm run release` (and `npm run build:release`) now publishes the packaged VSIX to `web/downloads/`, writes a `.sha256` checksum, updates `web/release.json` and injects a direct download link plus SHA256 integrity block into the landing page installation section.
+- The landing page now documents the OpenSpec Explorer, the six default columns and direct VSIX download with checksum verification.
+- Added the OpenSpec Explorer: a read-only, semantic view of `openspec/` with capability and requirement trees, scenario reading blocks, active and archived change dashboards, delta comparisons, task progress and Structured, Document and Focus modes.
+- Added local human-review state for OpenSpec requirements and scenarios under `.ikanban/.openspec-review/reviews.json`, including notes, review progress, `Needs Revision`, content-hash invalidation and `Content Updated` indicators.
+- Added `ikanban.openSpecExplorer`, the `Board` / `OpenSpec` product navigation, OpenSpec protocol messages, debounced `openspec/**` refresh, path-containment checks and tests for parsing, discovery, comparison, protocol and review persistence.
+- New boards now start with **Backlog**, **To Do**, **In Progress**, **Tests**, **Review** and **Done** columns, and the initialization tests and OpenSpec specs follow the new defaults.
+- Updated the bundled AI skill and README with the default workflow: tasks move through implementation, write and run unit, integration and end-to-end tests in `Tests` (mocking persistence only at the end of the flow), then record a clear `## What was done` summary in `Review`.
 - Added a standalone English landing page under `web/` with a product tour, AI/local LLM workflow, SDD benefits and installation paths, linking the GitHub repository and the author's LinkedIn.
 - Updated the extension and README description to call iKanban a "local Kanban" board and to highlight the AI-ready `SKILL.md` workflow and spec-driven development, including low-cost models such as DeepSeek V4.1 Flash 1017.
 - Fixed a drag-and-drop crash where moving several cards between columns, especially near a column or card boundary, could make React throw "Maximum update depth exceeded" and close the board. Drag-over previews are now coalesced to one commit per animation frame, and dropping a card still uses the latest previewed target.

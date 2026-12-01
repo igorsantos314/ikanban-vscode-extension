@@ -7,7 +7,9 @@ export type ErrorCode =
   | 'PaginationConflict'
   | 'UnsupportedSchemaVersionError'
   | 'WorkspaceNotAvailableError'
-  | 'WorkspaceNotTrustedError';
+  | 'WorkspaceNotTrustedError'
+  | 'ReviewElementMissing'
+  | 'ReviewDocumentMismatch';
 
 export class IkanbanError extends Error {
   readonly code: ErrorCode;

@@ -36,7 +36,10 @@ import {
 
 const DEFAULT_COLUMNS: Column[] = [
   { id: 'backlog', title: 'Backlog', color: '#64748b' },
+  { id: 'to-do', title: 'To Do', color: '#0ea5e9' },
   { id: 'in-progress', title: 'In Progress', color: '#3b82f6' },
+  { id: 'tests', title: 'Tests', color: '#f59e0b' },
+  { id: 'review', title: 'Review', color: '#8b5cf6' },
   { id: 'done', title: 'Done', color: '#22c55e' },
 ];
 

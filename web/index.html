@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>iKanban — Local Kanban for VS Code, built for AI workflows</title>
+    <title>iKanban — Local Kanban and OpenSpec Explorer for VS Code</title>
     <meta
       name="description"
-      content="A local Kanban board inside VS Code. Every card is a readable YAML file, versioned with Git, with an AI-ready SKILL.md for local LLMs and spec-driven workflows."
+      content="A local Kanban board inside VS Code. Every card is readable YAML, versioned with Git, with an AI-ready SKILL.md and a read-only OpenSpec Explorer for navigating specs, changes and reviews."
     />
     <meta name="author" content="Igor Santos" />
     <meta name="robots" content="index, follow" />
@@ -24,23 +24,23 @@
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="en_US" />
     <meta property="og:site_name" content="iKanban" />
-    <meta property="og:title" content="iKanban — Local Kanban for VS Code" />
+    <meta property="og:title" content="iKanban — Local Kanban and OpenSpec Explorer for VS Code" />
     <meta
       property="og:description"
-      content="A local Kanban board inside VS Code, with every card saved as readable YAML. AI-ready, Git-friendly and fully offline."
+      content="A local Kanban board inside VS Code, with every card saved as readable YAML. OpenSpec Explorer, semantic spec review, AI-ready workflows, Git-friendly and fully offline."
     />
     <meta property="og:image" content="assets/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="iKanban board with Backlog, In Progress and Done columns" />
+    <meta property="og:image:alt" content="iKanban board with Backlog, To Do, In Progress, Tests, Review and Done columns" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="iKanban — Local Kanban for VS Code" />
+    <meta name="twitter:title" content="iKanban — Local Kanban and OpenSpec Explorer for VS Code" />
     <meta
       name="twitter:description"
-      content="A local Kanban board inside VS Code, with every card saved as readable YAML. AI-ready, Git-friendly and fully offline."
+      content="A local Kanban board inside VS Code, with every card saved as readable YAML. OpenSpec Explorer, semantic spec review, AI-ready workflows, Git-friendly and fully offline."
     />
     <meta name="twitter:image" content="assets/og-image.png" />
-    <meta name="twitter:image:alt" content="iKanban board with Backlog, In Progress and Done columns" />
+    <meta name="twitter:image:alt" content="iKanban board with Backlog, To Do, In Progress, Tests, Review and Done columns" />
 
     <link rel="stylesheet" href="styles.css" />
     <script src="script.js" defer></script>
@@ -163,6 +163,7 @@
           <ul class="nav-list">
             <li><a class="nav-link" href="#overview">Overview</a></li>
             <li><a class="nav-link" href="#features">Features</a></li>
+            <li><a class="nav-link" href="#openspec">OpenSpec</a></li>
             <li><a class="nav-link" href="#how-it-works">How it works</a></li>
             <li><a class="nav-link" href="#ai">AI</a></li>
             <li><a class="nav-link" href="#sdd">SDD</a></li>
@@ -193,6 +194,8 @@
             <p class="hero-lead">
               Plan work on a visual board inside VS Code — with every card stored as readable YAML,
               versioned with Git, and ready for the local LLM or AI assistant you already use.
+              Open the same panel as an <strong>OpenSpec Explorer</strong> to read capabilities,
+              requirements, scenarios and active changes without losing your place.
             </p>
             <div class="hero-actions">
               <a
@@ -214,6 +217,7 @@
               <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg> No account or server</li>
               <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg> YAML versioned with Git</li>
               <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg> AI-ready via SKILL.md</li>
+              <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg> OpenSpec Explorer built in</li>
             </ul>
             <div class="command-chip" aria-label="Command to initialize the board">
               <span class="command-chip-label">VS Code</span>
@@ -225,7 +229,7 @@
             <div
               class="board-window"
               role="img"
-              aria-label="Illustrative iKanban board with Backlog, In Progress and Done columns"
+              aria-label="Illustrative iKanban board with Backlog, To Do, In Progress, Tests, Review and Done columns"
             >
               <div class="board-titlebar" aria-hidden="true">
                 <span class="traffic"><i></i><i></i><i></i></span>
@@ -267,6 +271,27 @@
                 <div class="board-column">
                   <div class="board-column-head">
                     <span class="column-dot dot-progress"></span>
+                    <span>To Do</span>
+                    <span class="column-count">2</span>
+                  </div>
+                  <article class="mini-card">
+                    <div class="mini-card-top">
+                      <span class="pill pill-medium">Medium</span>
+                    </div>
+                    <h3>Break down acceptance criteria</h3>
+                    <div class="mini-tags"><span class="tag tag-spec">spec</span></div>
+                  </article>
+                  <article class="mini-card mini-card-muted">
+                    <div class="mini-card-top">
+                      <span class="pill pill-low">Low</span>
+                    </div>
+                    <h3>Write the review checklist</h3>
+                  </article>
+                </div>
+
+                <div class="board-column">
+                  <div class="board-column-head">
+                    <span class="column-dot dot-progress"></span>
                     <span>In Progress</span>
                     <span class="column-count">2</span>
                   </div>
@@ -291,6 +316,39 @@
 
                 <div class="board-column">
                   <div class="board-column-head">
+                    <span class="column-dot dot-review"></span>
+                    <span>Tests</span>
+                    <span class="column-count">1</span>
+                  </div>
+                  <article class="mini-card">
+                    <div class="mini-card-top">
+                      <span class="pill pill-high">High</span>
+                    </div>
+                    <h3>Unit, integration and E2E</h3>
+                    <div class="mini-meta">
+                      <span class="progress"><i style="width: 66%"></i></span>
+                      <span class="mini-count">2/3</span>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="board-column">
+                  <div class="board-column-head">
+                    <span class="column-dot dot-review"></span>
+                    <span>Review</span>
+                    <span class="column-count">1</span>
+                  </div>
+                  <article class="mini-card mini-card-active">
+                    <div class="mini-card-top">
+                      <span class="pill pill-high">High</span>
+                    </div>
+                    <h3>Record what was done</h3>
+                    <div class="mini-tags"><span class="tag tag-feat">feat</span></div>
+                  </article>
+                </div>
+
+                <div class="board-column">
+                  <div class="board-column-head">
                     <span class="column-dot dot-done"></span>
                     <span>Done</span>
                     <span class="column-count">8</span>
@@ -310,7 +368,7 @@
               </div>
 
               <div class="board-footer" aria-hidden="true">
-                <span class="board-footer-item"><i class="status-dot"></i> 13 tasks</span>
+                <span class="board-footer-item"><i class="status-dot"></i> 18 tasks</span>
                 <span class="board-footer-item">YAML · UTF-8</span>
               </div>
 
@@ -476,6 +534,125 @@
               <p>Install the portable SKILL.md and let a local LLM or coding assistant create, move and edit tasks using the board's rules.</p>
               <span class="feature-tag">SKILL.md ready</span>
             </article>
+            <article class="feature-card" data-reveal>
+              <span class="feature-icon feature-icon-blue">
+                <svg class="icon" aria-hidden="true"><use href="#i-file-code"></use></svg>
+              </span>
+              <h3>OpenSpec Explorer</h3>
+              <p>Turn <code class="inline-code">openspec/</code> Markdown into a semantic tree of capabilities, requirements, scenarios, changes and tasks — with a comfortable reading experience.</p>
+              <span class="feature-tag">read-only specs</span>
+            </article>
+            <article class="feature-card" data-reveal data-reveal-delay="60">
+              <span class="feature-icon feature-icon-teal">
+                <svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg>
+              </span>
+              <h3>Review queue</h3>
+              <p>Mark requirements and scenarios as reviewed, flag content that needs revision and keep local notes. Content changes are detected by semantic hash.</p>
+              <span class="feature-tag">human in the loop</span>
+            </article>
+            <article class="feature-card" data-reveal data-reveal-delay="120">
+              <span class="feature-icon feature-icon-violet">
+                <svg class="icon" aria-hidden="true"><use href="#i-route"></use></svg>
+              </span>
+              <h3>Six-step workflow</h3>
+              <p>New boards start with Backlog, To Do, In Progress, Tests, Review and Done, so implementation, verification and review have a clear home.</p>
+              <span class="feature-tag">default workflow</span>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-openspec" id="openspec" aria-labelledby="openspec-title">
+        <div class="container">
+          <header class="section-head" data-reveal>
+            <p class="kicker">OpenSpec Explorer</p>
+            <h2 id="openspec-title">Specs you can navigate, not just scroll.</h2>
+            <p>
+              iKanban reads your local <code class="inline-code">openspec/</code> project and turns it
+              into a semantic documentation explorer: capabilities, requirements, scenarios, active
+              changes, archived history and task progress in one comfortable reading surface.
+            </p>
+          </header>
+
+          <div class="spec-window" data-reveal>
+            <div class="panel-bar" aria-hidden="true">
+              <span class="traffic traffic-sm"><i></i><i></i><i></i></span>
+              <span class="file-path">iKanban / OpenSpec Explorer</span>
+              <span class="panel-badge">read-only</span>
+            </div>
+
+            <div class="spec-demo-grid">
+              <aside class="spec-tree" aria-label="Illustrative OpenSpec tree">
+                <div class="spec-tree-group"><span class="spec-tree-caret">▾</span> Specifications</div>
+                <div class="spec-tree-row spec-tree-row-nested"><span>▸</span> Authentication</div>
+                <div class="spec-tree-row spec-tree-row-nested"><span>▸</span> Financial</div>
+                <div class="spec-tree-group"><span class="spec-tree-caret">▾</span> Active Changes</div>
+                <div class="spec-tree-row spec-tree-row-active"><span>✦</span> add-partial-payment</div>
+                <div class="spec-tree-row spec-tree-row-deep"><span>▤</span> Proposal</div>
+                <div class="spec-tree-row spec-tree-row-deep"><span>▤</span> Specifications</div>
+                <div class="spec-tree-row spec-tree-row-deep"><span>▤</span> Design</div>
+                <div class="spec-tree-row spec-tree-row-deep"><span>☑</span> Tasks</div>
+                <div class="spec-tree-group"><span class="spec-tree-caret">▸</span> Archived Changes</div>
+                <div class="spec-tree-group"><span class="spec-tree-caret">▸</span> Project Configuration</div>
+              </aside>
+
+              <div class="spec-details" aria-label="Illustrative change details">
+                <p class="spec-breadcrumb">Changes / add-partial-payment</p>
+                <div class="spec-title-row">
+                  <h3>Partial payments</h3>
+                  <span class="spec-active">Active change</span>
+                </div>
+                <p class="spec-meta">3 requirements · 2 reviewed · 4 tasks pending</p>
+                <div class="spec-tabs" aria-hidden="true">
+                  <span>Overview</span><span class="spec-tab-active">Specifications</span><span>Design</span><span>Tasks</span>
+                </div>
+
+                <article class="spec-requirement">
+                  <div class="spec-requirement-head">
+                    <span class="spec-op spec-op-added">+ ADDED</span>
+                    <span class="spec-review">○ Not reviewed</span>
+                  </div>
+                  <h4>Register partial payment</h4>
+                  <p>The system <mark>SHALL</mark> allow partial payments for outstanding accounts.</p>
+                  <div class="spec-scenario">
+                    <p class="spec-scenario-label">SCENARIO 01</p>
+                    <h5>Payment below outstanding balance</h5>
+                    <div class="spec-step"><span>GIVEN</span> An outstanding account of $500</div>
+                    <div class="spec-step"><span>WHEN</span> The user registers a $200 payment</div>
+                    <div class="spec-step"><span>THEN</span> The remaining balance is $300</div>
+                    <div class="spec-step"><span>AND</span> The account remains pending</div>
+                  </div>
+                  <div class="spec-actions" aria-hidden="true">
+                    <span class="spec-btn">Mark as reviewed</span>
+                    <span class="spec-btn spec-btn-quiet">Needs revision</span>
+                    <span class="spec-op spec-op-modified">~ MODIFIED</span>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </div>
+
+          <div class="spec-points">
+            <article class="spec-point" data-reveal>
+              <h3>Semantic, not a Markdown viewer</h3>
+              <p>Requirements are cards, scenarios are structured steps and changes have their own dashboard with Proposal, Specifications, Design and Tasks.</p>
+            </article>
+            <article class="spec-point" data-reveal data-reveal-delay="60">
+              <h3>Compare before you accept</h3>
+              <p>Open a modified requirement to compare the current specification with the proposed delta, including added, removed and changed scenarios.</p>
+            </article>
+            <article class="spec-point" data-reveal data-reveal-delay="120">
+              <h3>Review locally, safely</h3>
+              <p>Reviewed, Needs Revision and notes live under <code class="inline-code">.ikanban/</code>. OpenSpec files stay untouched, and changed content is marked <strong>Content Updated</strong>.</p>
+            </article>
+          </div>
+
+          <div class="spec-callout" data-reveal>
+            <span class="spec-callout-icon" aria-hidden="true">⌘</span>
+            <div>
+              <strong>OpenSpec is the source of truth.</strong>
+              <p>The Explorer is read-only: it never applies deltas, edits specs, archives changes or converts Markdown into Kanban cards automatically.</p>
+            </div>
           </div>
         </div>
       </section>
@@ -498,7 +675,7 @@
             <li class="step" data-reveal data-reveal-delay="80">
               <span class="step-number">02</span>
               <h3>Initialize the board</h3>
-              <p>Run the command and iKanban creates <code class="inline-code">.ikanban/</code> with Backlog, In Progress and Done columns.</p>
+              <p>Run the command and iKanban creates <code class="inline-code">.ikanban/</code> with Backlog, To Do, In Progress, Tests, Review and Done columns.</p>
               <div class="command-chip command-chip-small">
                 <code>iKanban: Initialize Board</code>
               </div>
@@ -659,6 +836,10 @@
               <h3>Safer edits</h3>
               <p>Explicit scope and validation reduce speculative changes and accidental overwrites.</p>
             </article>
+            <article class="sdd-card" data-reveal data-reveal-delay="240">
+              <h3>Specs you can review</h3>
+              <p>The OpenSpec Explorer turns the plan into navigable requirements, scenarios and deltas — with local review state before implementation starts.</p>
+            </article>
           </div>
 
           <aside class="model-callout" data-reveal>
@@ -682,7 +863,7 @@
           <header class="section-head" data-reveal>
             <p class="kicker">Installation</p>
             <h2 id="install-title">Start now, your way.</h2>
-            <p>iKanban is distributed through the repository. Download the VSIX to use the extension or run the source to contribute.</p>
+            <p>iKanban is distributed through the repository. Download the latest VSIX from this page or run the source to contribute.</p>
           </header>
 
           <div class="install-grid">
@@ -692,7 +873,29 @@
                 <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
               </span>
               <h3>Use the extension</h3>
-              <p>Download the latest <code class="inline-code">.vsix</code> from the repository page and install it in VS Code.</p>
+              <p>Download the latest <code class="inline-code">.vsix</code> directly from this page and install it in VS Code. Every release includes its SHA256 so you can verify the file before installing.</p>
+              <!-- release:start -->
+              <div class="release-download" data-release>
+                <div class="release-download-head">
+                  <div>
+                    <p class="release-kicker">Latest release · v0.5.1</p>
+                    <p class="release-file"><code>ikanban-0.5.1.vsix</code> · 1.33 MB</p>
+                  </div>
+                  <a class="btn btn-primary" href="downloads/ikanban-0.5.1.vsix" download>
+                    <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                    Download VSIX
+                  </a>
+                </div>
+                <div class="release-hash">
+                  <span>SHA256</span>
+                  <code id="release-sha256">02c80994dbca602b883aa956c4a8b0f69e8af1bbcba85219bdfb9231b0d55235</code>
+                </div>
+                <p class="release-verify">
+                  Verify the download with <code>sha256sum ikanban-0.5.1.vsix</code> or
+                  <a href="downloads/ikanban-0.5.1.vsix.sha256" download>download the checksum file</a>.
+                </p>
+              </div>
+              <!-- release:end -->
               <ol class="install-steps">
                 <li>Open the <strong>Extensions</strong> view in VS Code.</li>
                 <li>Click <strong>···</strong> and choose <strong>Install from VSIX…</strong>.</li>
@@ -779,6 +982,22 @@ npm run build</code></pre>
               <p>iKanban ships a portable <code class="inline-code">SKILL.md</code> that any local LLM or coding assistant with workspace access can read. Install it with <strong>iKanban: Install AI Skill</strong>; no hosted AI service or model API key is required.</p>
             </details>
             <details class="faq-item" data-reveal>
+              <summary>What is the OpenSpec Explorer?</summary>
+              <p>It is a read-only view of the local <code class="inline-code">openspec/</code> project inside the iKanban webview. It groups current specifications, active changes, archived changes and configuration, and presents requirements, scenarios, deltas, designs and tasks in a structured reading interface.</p>
+            </details>
+            <details class="faq-item" data-reveal>
+              <summary>Does the Explorer change my OpenSpec files?</summary>
+              <p>No. It never edits, applies, archives or converts source documents. Human review state and notes are stored separately in <code class="inline-code">.ikanban/.openspec-review/reviews.json</code>.</p>
+            </details>
+            <details class="faq-item" data-reveal>
+              <summary>What are the default board columns?</summary>
+              <p>A new board starts with Backlog, To Do, In Progress, Tests, Review and Done. The Tests and Review steps make verification and human review explicit before work reaches Done.</p>
+            </details>
+            <details class="faq-item" data-reveal>
+              <summary>Can I compare a proposed requirement with the current spec?</summary>
+              <p>Yes. Modified and renamed requirements expose a read-only comparison with the current specification. If the match is missing or ambiguous, the Explorer shows a warning instead of guessing.</p>
+            </details>
+            <details class="faq-item" data-reveal>
               <summary>Why use iKanban with SDD?</summary>
               <p>Spec-driven development turns intent into reviewable specs and tasks, and the board mirrors that plan in plain YAML. That structure makes low-cost models such as DeepSeek V4.1 Flash 1017 more predictable while keeping human review and approval in the loop.</p>
             </details>
@@ -855,6 +1074,7 @@ npm run build</code></pre>
           <h3>Product</h3>
           <ul>
             <li><a href="#features">Features</a></li>
+            <li><a href="#openspec">OpenSpec Explorer</a></li>
             <li><a href="#how-it-works">How it works</a></li>
             <li><a href="#ai">AI &amp; local LLMs</a></li>
             <li><a href="#sdd">SDD</a></li>

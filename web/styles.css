@@ -2817,3 +2817,95 @@ kbd {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Release download and integrity */
+
+.release-download {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 16px 0 18px;
+  border: 1px solid rgba(109, 140, 255, 0.32);
+  border-radius: 13px;
+  background:
+    radial-gradient(420px 160px at 10% 0%, rgba(109, 140, 255, 0.14), transparent 70%),
+    rgba(7, 12, 22, 0.58);
+  padding: 14px;
+}
+
+.release-download-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.release-kicker {
+  margin: 0 0 3px !important;
+  color: #93b4ff !important;
+  font-size: 0.68rem !important;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.release-file {
+  margin: 0 !important;
+  color: var(--muted) !important;
+  font-size: 0.78rem !important;
+}
+
+.release-file strong {
+  color: var(--text);
+}
+
+.release-hash {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.025);
+  padding: 8px 10px;
+}
+
+.release-hash span {
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.release-hash code {
+  overflow-wrap: anywhere;
+  color: #c7d5ff;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 0.68rem;
+  line-height: 1.45;
+}
+
+.release-verify {
+  margin: 0 !important;
+  color: var(--muted) !important;
+  font-size: 0.7rem !important;
+  line-height: 1.55;
+}
+
+.release-verify a {
+  color: #93b4ff;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@media (max-width: 520px) {
+  .release-download-head .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .release-hash {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

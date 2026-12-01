@@ -863,7 +863,7 @@
           <header class="section-head" data-reveal>
             <p class="kicker">Installation</p>
             <h2 id="install-title">Start now, your way.</h2>
-            <p>iKanban is distributed through the repository. Download the VSIX to use the extension or run the source to contribute.</p>
+            <p>iKanban is distributed through the repository. Download the latest VSIX from this page or run the source to contribute.</p>
           </header>
 
           <div class="install-grid">
@@ -873,7 +873,29 @@
                 <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
               </span>
               <h3>Use the extension</h3>
-              <p>Download the latest <code class="inline-code">.vsix</code> from the repository page and install it in VS Code.</p>
+              <p>Download the latest <code class="inline-code">.vsix</code> directly from this page and install it in VS Code. Every release includes its SHA256 so you can verify the file before installing.</p>
+              <!-- release:start -->
+              <div class="release-download" data-release>
+                <div class="release-download-head">
+                  <div>
+                    <p class="release-kicker">Latest release · v0.5.1</p>
+                    <p class="release-file"><code>ikanban-0.5.1.vsix</code> · 1.33 MB</p>
+                  </div>
+                  <a class="btn btn-primary" href="downloads/ikanban-0.5.1.vsix" download>
+                    <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                    Download VSIX
+                  </a>
+                </div>
+                <div class="release-hash">
+                  <span>SHA256</span>
+                  <code id="release-sha256">02c80994dbca602b883aa956c4a8b0f69e8af1bbcba85219bdfb9231b0d55235</code>
+                </div>
+                <p class="release-verify">
+                  Verify the download with <code>sha256sum ikanban-0.5.1.vsix</code> or
+                  <a href="downloads/ikanban-0.5.1.vsix.sha256" download>download the checksum file</a>.
+                </p>
+              </div>
+              <!-- release:end -->
               <ol class="install-steps">
                 <li>Open the <strong>Extensions</strong> view in VS Code.</li>
                 <li>Click <strong>···</strong> and choose <strong>Install from VSIX…</strong>.</li>

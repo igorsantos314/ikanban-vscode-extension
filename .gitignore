@@ -3,6 +3,8 @@ dist
 node_modules
 .vscode-test/
 *.vsix
+!web/downloads/*.vsix
+!web/downloads/*.vsix.sha256
 .ikanban/.index/
 .ikanban/
 artigo-ikanban-openspec.md

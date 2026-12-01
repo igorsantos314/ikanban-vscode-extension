@@ -116,7 +116,8 @@
     "check": "npm run check:types && npm run lint && npm run test:unit",
     "check:marketplace": "node scripts/check-marketplace.mjs",
     "package": "npm run build && vsce package",
-    "build:release": "node scripts/build-release.mjs"
+    "release": "node scripts/build-release.mjs",
+    "build:release": "npm run release"
   },
   "dependencies": {
     "markdown-it": "^14.3.3",

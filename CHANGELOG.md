@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `npm run release` (and `npm run build:release`) now publishes the packaged VSIX to `web/downloads/`, writes a `.sha256` checksum, updates `web/release.json` and injects a direct download link plus SHA256 integrity block into the landing page installation section.
+- The landing page now documents the OpenSpec Explorer, the six default columns and direct VSIX download with checksum verification.
 - Added the OpenSpec Explorer: a read-only, semantic view of `openspec/` with capability and requirement trees, scenario reading blocks, active and archived change dashboards, delta comparisons, task progress and Structured, Document and Focus modes.
 - Added local human-review state for OpenSpec requirements and scenarios under `.ikanban/.openspec-review/reviews.json`, including notes, review progress, `Needs Revision`, content-hash invalidation and `Content Updated` indicators.
 - Added `ikanban.openSpecExplorer`, the `Board` / `OpenSpec` product navigation, OpenSpec protocol messages, debounced `openspec/**` refresh, path-containment checks and tests for parsing, discovery, comparison, protocol and review persistence.

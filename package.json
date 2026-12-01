@@ -2,7 +2,7 @@
   "name": "ikanban",
   "displayName": "iKanban",
   "description": "Local Kanban board for VS Code with portable YAML files and an AI-ready SKILL.md for local LLM workflows.",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "publisher": "ikanban",
   "license": "MIT",
   "icon": "resources/icon.png",

@@ -25,7 +25,13 @@ This skill is a file-based contract. Any agent that can read and write workspace
   backlog/
     column.yaml
     550e8400-e29b-41d4-a716-446655440000.yaml
+  to-do/
+    column.yaml
   in-progress/
+    column.yaml
+  tests/
+    column.yaml
+  review/
     column.yaml
   done/
     column.yaml
@@ -39,6 +45,78 @@ This skill is a file-based contract. Any agent that can read and write workspace
 - Checklists and checklist items are embedded in the task file, not stored separately.
 - `.ikanban/.index/` is a derived, git-ignored pagination index. Never treat it as task data and never edit it by hand; if it is stale or deleted, the extension rebuilds it from the task files.
 
+## Default columns and workflow
+
+A newly initialized board creates these columns, in this order:
+
+| Column ID | Title | Purpose |
+|---|---|---|
+| `backlog` | Backlog | Captured work that is not ready to start. This is the default destination for new tasks. |
+| `to-do` | To Do | Refined work that is ready to be implemented. |
+| `in-progress` | In Progress | Work actively being implemented. |
+| `tests` | Tests | The task's automated tests are written, updated and run here. |
+| `review` | Review | The implementation summary is recorded and the change is reviewed here. |
+| `done` | Done | The work is accepted and complete. |
+
+Use this sequence as the normal task lifecycle: `backlog` → `to-do` → `in-progress` → `tests` → `review` → `done`. Existing boards may have different columns, so always read `board.yaml` first and never invent a missing column.
+
+A task only reaches `review` after its implementation and tests are complete, and only reaches `done` after the review summary exists.
+
+## Tests column
+
+Move a task to `tests` after the implementation is in place and before `review`. In this column the agent must add or update the automated tests for the task, not just describe them. A task in `tests` covers at least:
+
+### Unit tests
+
+- Pure functions, domain rules, validation, position and timestamp helpers, state reducers and any logic that can run in isolation.
+- Replace external dependencies with fakes or mocks at the ports (repositories, clocks, ID generators, file system).
+- Cover the success path, relevant edge cases and failure paths.
+
+### Integration tests
+
+- Every entry point of the application: controllers, use cases, routes and handlers, view models and presenters, commands, HTTP/IPC/message handlers, schedulers and any other inbound adapter.
+- Assert input validation, the calls made to the domain and use cases, error translation, response/serialization shape and the persistence calls that result.
+- Use the real application and domain code with in-memory or fake repositories/adapters; do not test only the mock. Repository tests should exercise the real file/YAML layer against a temporary directory whenever feasible.
+
+### End-to-end tests
+
+- Simulate the complete application behaviour from the initial input to the outermost persistence boundary, for example: initialize board → create task → move it through columns → update it → delete it, or create → save → reload.
+- Compose the real UI/route/command, use case, domain and repository code, and mock only persistence at the very end of the application (in-memory repository/adapter or fake file system), so the whole flow is exercised.
+- Cover the main success path and at least one critical failure or validation path.
+
+### Test rules
+
+- Reuse the project's test runner, helpers and conventions; do not introduce a new test framework.
+- Keep tests deterministic and independent: no network, no shared state between tests, and fixed clocks/IDs when needed.
+- Run the relevant suite before reporting success and record the exact command and result in the task.
+- Do not move the task to `review` while required tests are missing or failing. If a test cannot be written or run, record the blocker in the task description and keep the task in `tests`.
+
+## Review column
+
+Move a task to `review` only when the implementation is complete and the tests pass. In `review`, the agent must leave a review summary that is clear and direct, stating what was done.
+
+1. Read the task file and keep its existing description content.
+2. Append or replace a `## What was done` section in `description` with short, specific bullets:
+   - what changed and where (modules, files, commands or screens);
+   - the behaviour delivered and any decisions that matter for review;
+   - the tests added and the command(s) run, with their result;
+   - configuration, migration or compatibility notes;
+   - known limitations or follow-up work, if any.
+3. Avoid vague statements such as "implemented the feature" or "fixed things". Name the files, behaviour and evidence.
+4. Update `updatedAt` and move the file to the `review` column.
+5. Move it to `done` only after the review summary is present and the reviewer accepts it.
+
+Example description after a review move:
+
+```markdown
+## What was done
+- Added `BoardService.moveTask` validation for missing source and target columns in `src/application/boardService.ts`.
+- Added unit tests for the happy path, duplicate IDs and invalid target in `src/application/boardService.test.ts`.
+- Added integration tests for the board message router in `src/vscode/messageRouter.test.ts`.
+- Added an end-to-end test that initializes a board, creates a task and moves it to `done` with an in-memory repository.
+- Ran `npm run test:unit`: 214 passed.
+```
+
 ## Board document
 
 ```yaml
@@ -46,7 +124,10 @@ version: 1
 name: "My Project"
 columns:
   - backlog
+  - to-do
   - in-progress
+  - tests
+  - review
   - done
 ```
 
@@ -148,7 +229,7 @@ The VS Code command `iKanban: Create New Task` provides the same quick creation 
 5. Write `.ikanban/<target-column>/<task-id>.yaml` and remove the source file. Prefer a single rename/move when the environment supports it.
 6. Never overwrite an existing target file. If both copies exist afterwards, stop and report the problem instead of deleting data.
 
-Typical flow: `backlog` → `in-progress` → `done`, but always use the column IDs present in `board.yaml`; never assume only these three columns exist.
+Typical flow: `backlog` → `to-do` → `in-progress` → `tests` → `review` → `done`, but always use the column IDs present in `board.yaml`; never assume only these columns exist. When moving to `tests`, make sure the required tests are actually written in that column. When moving to `review`, record the `## What was done` summary described above.
 
 ### Reorder inside a column
 
@@ -186,6 +267,8 @@ Before reporting success, confirm:
 - Task, checklist and checklist-item IDs are unique.
 - Positions are non-negative integers and ordering matches the request.
 - The task is in exactly one column directory.
+- Before a task moves to `review`, required unit, integration and end-to-end tests exist, run successfully and are mentioned in the description.
+- A task in `review` or `done` has a clear `## What was done` summary in `description`.
 - No unrelated files changed.
 
 If validation fails, restore the previous content or report the problem; never leave a half-valid task in place.

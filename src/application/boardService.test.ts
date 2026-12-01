@@ -84,7 +84,10 @@ describe('InitializeBoard', () => {
     expect(snapshot.board?.name).toBe('My Project');
     expect(snapshot.columns.map((entry) => entry.id)).toEqual([
       'backlog',
+      'to-do',
       'in-progress',
+      'tests',
+      'review',
       'done',
     ]);
     expect(snapshot.canInitialize).toBe(false);
@@ -97,7 +100,7 @@ describe('InitializeBoard', () => {
     const after = await service.initializeBoard();
     expect(after.board?.revision).toBe(before.board?.revision);
     expect(after.tasks.find((entry) => entry.id === task.id)?.title).toBe('Keep me');
-    expect(after.columns).toHaveLength(3);
+    expect(after.columns).toHaveLength(6);
   });
 
   it('refuses a non-empty .ikanban without board.yaml', async () => {
@@ -190,37 +193,40 @@ describe('column use cases', () => {
     const { service } = await setup();
     let snapshot = await service.loadBoard();
     snapshot = await service.createColumn({
-      title: 'Review',
+      title: 'Archive',
       color: '#8b5cf6',
       expectedBoardRevision: snapshot.board!.revision,
     });
-    const review = column(snapshot, 'review')!;
-    expect(review.title).toBe('Review');
+    const archive = column(snapshot, 'archive')!;
+    expect(archive.title).toBe('Archive');
 
     snapshot = await service.updateColumn({
-      id: 'review',
+      id: 'archive',
       title: 'Verification',
       color: '#111111',
-      expectedRevision: review.revision,
+      expectedRevision: archive.revision,
     });
-    expect(column(snapshot, 'review')?.title).toBe('Verification');
+    expect(column(snapshot, 'archive')?.title).toBe('Verification');
 
     snapshot = await service.reorderColumns({
-      columnIds: ['review', 'done', 'backlog', 'in-progress'],
+      columnIds: ['archive', 'review', 'done', 'backlog', 'to-do', 'in-progress', 'tests'],
       expectedBoardRevision: snapshot.board!.revision,
     });
     expect(snapshot.columns.map((entry) => entry.id)).toEqual([
+      'archive',
       'review',
       'done',
       'backlog',
+      'to-do',
       'in-progress',
+      'tests',
     ]);
 
     snapshot = await service.deleteColumn({
-      id: 'review',
+      id: 'archive',
       expectedBoardRevision: snapshot.board!.revision,
     });
-    expect(column(snapshot, 'review')).toBeUndefined();
+    expect(column(snapshot, 'archive')).toBeUndefined();
   });
 
   it('rejects duplicate, invalid and populated column changes', async () => {
@@ -255,7 +261,7 @@ describe('column use cases', () => {
   it('rejects deleting the final column', async () => {
     const { service } = await setup();
     let snapshot = await service.loadBoard();
-    for (const id of ['backlog', 'in-progress']) {
+    for (const id of ['backlog', 'to-do', 'in-progress', 'tests', 'review']) {
       snapshot = await service.deleteColumn({
         id,
         expectedBoardRevision: snapshot.board!.revision,
@@ -1077,11 +1083,11 @@ describe('concurrency safety', () => {
     const revision = snapshot.board!.revision;
     const results = await Promise.allSettled([
       service.reorderColumns({
-        columnIds: ['done', 'in-progress', 'backlog'],
+        columnIds: ['done', 'review', 'tests', 'in-progress', 'to-do', 'backlog'],
         expectedBoardRevision: revision,
       }),
       service.reorderColumns({
-        columnIds: ['in-progress', 'backlog', 'done'],
+        columnIds: ['review', 'done', 'tests', 'to-do', 'in-progress', 'backlog'],
         expectedBoardRevision: revision,
       }),
     ]);
@@ -1089,7 +1095,7 @@ describe('concurrency safety', () => {
     expect(results.filter((entry) => entry.status === 'rejected')).toHaveLength(1);
 
     const after = await service.loadBoard();
-    expect(after.board!.columnIds).toHaveLength(3);
+    expect(after.board!.columnIds).toHaveLength(6);
   });
 });
 

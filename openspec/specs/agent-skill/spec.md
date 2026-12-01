@@ -1,13 +1,13 @@
 # agent-skill Specification
 
 ## Purpose
-Defines the portable, agent-agnostic skill that ships with iKanban and teaches AI assistants to manage the YAML board safely, including task creation, updates, moves, reordering and removal with correct timestamps and ordering.
+Defines the portable, agent-agnostic skill that ships with iKanban and teaches AI assistants to manage the YAML board safely, including task creation, updates, moves through the default workflow, required automated tests, review summaries, reordering and removal with correct timestamps and ordering.
 
 ## Requirements
 
 ### Requirement: Bundled portable skill
 
-The extension package SHALL include a standalone `SKILL.md` asset with Agent Skills-compatible metadata (`name` and `description`) and plain Markdown instructions. The skill SHALL NOT require network access, a specific AI provider, extension APIs or internal source code. It SHALL document the `.ikanban` directory layout, the board, column and task documents, the canonical task fields, UUID and ISO 8601 UTC timestamp rules, spaced positions, supported tags, priorities, checklist structure and the validation the extension performs.
+The extension package SHALL include a standalone `SKILL.md` asset with Agent Skills-compatible metadata (`name` and `description`) and plain Markdown instructions. The skill SHALL NOT require network access, a specific AI provider, extension APIs or internal source code. It SHALL document the `.ikanban` directory layout, the board, column and task documents, the default columns and their workflow, the canonical task fields, UUID and ISO 8601 UTC timestamp rules, spaced positions, supported tags, priorities, checklist structure and the validation the extension performs.
 
 #### Scenario: Skill ships with the extension
 
@@ -72,6 +72,8 @@ The extension SHALL expose the command `ikanban.installAgentSkill`. When run, th
 
 The skill SHALL instruct agents to read `.ikanban/board.yaml` before acting and to use only existing column directories. For task creation, the agent SHALL generate a stable UUID, write `<task-id>.yaml` inside the target column directory, set `createdAt` and `updatedAt` to the same current UTC timestamp, assign the greatest non-negative position lower than the current minimum in that column (or `1024` when the column is empty), use only canonical tags and a valid priority, and embed checklists with UUID identifiers and positions. When the current minimum position is `0`, the agent SHALL rebalance the target column locally so the new task is first while preserving the existing relative order. A task document SHALL NOT contain a status or column field. For updates, the agent SHALL preserve the task ID, `createdAt`, column membership and position unless the request explicitly moves or reorders it, and SHALL update `updatedAt`. For moves, the agent SHALL move the YAML file between existing column directories, recalculate the target position and update `updatedAt` while preserving every other field. For reordering, the agent SHALL assign spaced positions and update `updatedAt` for each task whose position changes. For deletion, the agent SHALL remove only the requested task file.
 
+The skill SHALL present the default lifecycle `backlog` → `to-do` → `in-progress` → `tests` → `review` → `done` and explain each default column's purpose. It SHALL require the agent to add or update automated tests while the task is in `tests` and SHALL require a clear `## What was done` summary in the task description before the task moves to `review` or `done`.
+
 #### Scenario: Add a task to the backlog
 
 - **WHEN** an agent adds a task to `backlog`
@@ -111,6 +113,25 @@ The skill SHALL instruct agents to read `.ikanban/board.yaml` before acting and 
 
 - **WHEN** a task document contains fields the skill does not recognize
 - **THEN** the agent preserves them when editing the document
+
+### Requirement: Tests and review gates
+
+The skill SHALL require the task to move to the `tests` column after implementation so the task's automated tests are written, updated and run before `review`. The skill SHALL describe at least three test layers: unit tests for isolated logic and domain rules; integration tests for every application entry point, including controllers, use cases, routes and handlers, view models and any other inbound adapter; and end-to-end tests that simulate the complete application flow and mock persistence only at the outermost boundary. The skill SHALL also require a clear and direct `## What was done` summary in the task description when the task moves to `review`, covering the changes, behaviour, tests executed, evidence and any remaining risk.
+
+#### Scenario: Tests are implemented in the Tests column
+
+- **WHEN** an agent moves a task to `tests`
+- **THEN** the task's unit, integration and end-to-end tests are added or updated, the relevant suite is executed and the result is recorded
+
+#### Scenario: Review requires an implementation summary
+
+- **WHEN** an agent moves a task to `review`
+- **THEN** the task description contains a `## What was done` section with specific changes and test evidence
+
+#### Scenario: Missing or failing tests block review
+
+- **WHEN** required tests are missing or failing
+- **THEN** the agent keeps the task in `tests` and records the blocker instead of moving it to `review`
 
 ### Requirement: Direct-edit safety
 

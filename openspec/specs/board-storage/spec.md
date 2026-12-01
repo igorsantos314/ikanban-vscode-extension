@@ -13,7 +13,7 @@ The extension SHALL store all board data under a `.ikanban` directory inside the
 #### Scenario: Complete layout after initialization
 
 - **WHEN** the user initializes a board in an empty workspace folder
-- **THEN** `.ikanban/board.yaml`, `.ikanban/backlog/column.yaml`, `.ikanban/in-progress/column.yaml` and `.ikanban/done/column.yaml` exist
+- **THEN** `.ikanban/board.yaml`, `.ikanban/backlog/column.yaml`, `.ikanban/to-do/column.yaml`, `.ikanban/in-progress/column.yaml`, `.ikanban/tests/column.yaml`, `.ikanban/review/column.yaml` and `.ikanban/done/column.yaml` exist
 
 #### Scenario: Independent task files
 
@@ -31,7 +31,7 @@ The extension SHALL store all board data under a `.ikanban` directory inside the
 
 #### Scenario: Board order is authoritative
 
-- **WHEN** `board.yaml` lists `backlog`, then `in-progress`, then `done`
+- **WHEN** `board.yaml` lists `backlog`, then `to-do`, then `in-progress`, then `tests`, then `review`, then `done`
 - **THEN** the board displays the columns in exactly that order
 
 #### Scenario: Board title is displayed
@@ -46,12 +46,12 @@ The extension SHALL store all board data under a `.ikanban` directory inside the
 
 ### Requirement: Idempotent initialization
 
-The initialization operation SHALL require an open and selected workspace folder, SHALL create `.ikanban` only when initialization is explicitly requested, and SHALL be idempotent. When `.ikanban/board.yaml` already exists, initialization SHALL load the existing board and SHALL NOT write, overwrite or delete any board, column or task file. When `.ikanban` is absent or empty, initialization SHALL create `board.yaml` and the default columns `backlog` with title `Backlog`, `in-progress` with title `In Progress`, and `done` with title `Done`. When `.ikanban` contains files but no `board.yaml`, initialization SHALL fail with an actionable storage error without modifying or deleting the existing files.
+The initialization operation SHALL require an open and selected workspace folder, SHALL create `.ikanban` only when initialization is explicitly requested, and SHALL be idempotent. When `.ikanban/board.yaml` already exists, initialization SHALL load the existing board and SHALL NOT write, overwrite or delete any board, column or task file. When `.ikanban` is absent or empty, initialization SHALL create `board.yaml` and the default columns `backlog` with title `Backlog`, `to-do` with title `To Do`, `in-progress` with title `In Progress`, `tests` with title `Tests`, `review` with title `Review`, and `done` with title `Done`. When `.ikanban` contains files but no `board.yaml`, initialization SHALL fail with an actionable storage error without modifying or deleting the existing files.
 
 #### Scenario: Initialize an empty workspace
 
 - **WHEN** the user runs `ikanban.initialize` in a workspace folder without a `.ikanban` directory
-- **THEN** a valid board with the three default columns is created and the board interface opens
+- **THEN** a valid board with the six default columns is created and the board interface opens
 
 #### Scenario: Reinitialize without data loss
 

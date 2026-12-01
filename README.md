@@ -47,7 +47,7 @@ For continuous Extension Host compilation use `npm run watch`; rebuild the webvi
 
 | Command | Description |
 |---|---|
-| `iKanban: Initialize Board` | Creates `.ikanban` with `board.yaml` and the default **Backlog**, **In Progress** and **Done** columns. Idempotent and never overwrites an existing board. |
+| `iKanban: Initialize Board` | Creates `.ikanban` with `board.yaml` and the default **Backlog**, **To Do**, **In Progress**, **Tests**, **Review** and **Done** columns. Idempotent and never overwrites an existing board. |
 | `iKanban: Open Board` | Opens or reveals the board panel and refreshes it from disk. Shows an initialization state when no board exists. |
 | `iKanban: Create New Task` | Prompts for an existing column and a title, creates the task at the top of that column with default fields (medium priority, no tags or checklists) and opens the board so details can be added in the task dialog. |
 | `iKanban: Validate Board` | Reloads the board, publishes diagnostics and reports an issue summary. |
@@ -88,7 +88,9 @@ Agents that discover `AGENTS.md` or `.agents/skills/` can then use the skill dir
 
 - create a task at the top of the backlog or any existing column;
 - update a task while preserving its ID and creation date;
-- move a task between columns to change its status;
+- move a task through `Backlog` → `To Do` → `In Progress` → `Tests` → `Review` → `Done`;
+- in `Tests`, write and run the required unit, integration and end-to-end tests, mocking persistence only at the end of the flow;
+- in `Review`, record a clear `## What was done` summary of the implementation, tests run and remaining risks;
 - reorder tasks within a column;
 - add, complete or remove checklist items;
 - delete a task.
@@ -175,7 +177,13 @@ All board data lives inside the selected workspace folder:
   backlog/
     column.yaml
     <task-uuid>.yaml
+  to-do/
+    column.yaml
   in-progress/
+    column.yaml
+  tests/
+    column.yaml
+  review/
     column.yaml
   done/
     column.yaml
@@ -190,7 +198,10 @@ version: 1
 name: My Project
 columns:
   - backlog
+  - to-do
   - in-progress
+  - tests
+  - review
   - done
 ```
 

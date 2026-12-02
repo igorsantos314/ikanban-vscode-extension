@@ -52,13 +52,40 @@ describe('TaskCardOverlay', () => {
     expect(container.querySelector('button')).toBeNull();
   });
 
+  it('shows the short task ID above the title with the full UUID available', () => {
+    const value = task();
+    const { container } = render(<TaskCardOverlay task={value} cardLayout="expanded" />);
+    const id = container.querySelector('.task-card-id')!;
+
+    expect(id).toHaveTextContent('550e8400');
+    expect(id).toHaveAttribute('title', value.id);
+    expect(id).toHaveAttribute('aria-label', `Task ID ${value.id}`);
+    expect(id.nextElementSibling).toHaveClass('task-card-title');
+  });
+
   it('renders the compact presentation without description or tag labels', () => {
-    const { container } = render(<TaskCardOverlay task={task()} cardLayout="compact" />);
+    const value = task();
+    const { container } = render(<TaskCardOverlay task={value} cardLayout="compact" />);
     expect(screen.queryByText('Login fails on refresh')).not.toBeInTheDocument();
     expect(screen.queryByText('Issue')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Issue')).toBeInTheDocument();
     expect(screen.getByLabelText('Priority: High')).toBeInTheDocument();
     expect(screen.getByText('1/2')).toBeInTheDocument();
     expect(container.querySelector('button')).toBeNull();
+  });
+
+  it('shows the short task ID on its own line above the compact title', () => {
+    const value = task();
+    const { container } = render(<TaskCardOverlay task={value} cardLayout="compact" />);
+    const card = container.querySelector('.task-card-overlay-content')!;
+    const id = card.querySelector('.task-card-id')!;
+
+    expect(id).toHaveTextContent('550e8400');
+    expect(id).toHaveAttribute('title', value.id);
+    expect(id).toHaveAttribute('aria-label', `Task ID ${value.id}`);
+    expect(card.querySelectorAll(':scope > .task-card-id')).toHaveLength(1);
+    expect(card.querySelectorAll(':scope > .task-card-compact-title')).toHaveLength(1);
+    expect(card.querySelectorAll(':scope > .task-card-compact-meta')).toHaveLength(1);
+    expect(id.nextElementSibling).toHaveClass('task-card-compact-title');
   });
 });

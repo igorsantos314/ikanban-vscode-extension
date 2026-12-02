@@ -142,8 +142,11 @@ export function TaskDialog({
   const [formError, setFormError] = useState<string | null>(null);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [discardPrompt, setDiscardPrompt] = useState(false);
+  const [idCopyStatus, setIdCopyStatus] = useState<'idle' | 'copied' | 'unavailable'>('idle');
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const taskIdRef = useRef<HTMLElement | null>(null);
   const savingRef = useRef(false);
   const queuedRef = useRef(false);
   const closingRef = useRef(false);
@@ -252,6 +255,49 @@ export function TaskDialog({
     setErrors({});
     setFormError(null);
     setStatus('saved');
+    setIdCopyStatus('idle');
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = undefined;
+    }
+  }, []);
+
+  const copyTaskId = useCallback(async () => {
+    const id = taskRef.current?.id;
+    if (!id) {
+      return;
+    }
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = undefined;
+    }
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard unavailable');
+      }
+      await navigator.clipboard.writeText(id);
+      if (mountedRef.current) {
+        setIdCopyStatus('copied');
+      }
+    } catch {
+      const node = taskIdRef.current;
+      const selection = typeof window !== 'undefined' ? window.getSelection() : null;
+      if (node && selection) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      if (mountedRef.current) {
+        setIdCopyStatus('unavailable');
+      }
+    }
+    copyTimerRef.current = setTimeout(() => {
+      copyTimerRef.current = undefined;
+      if (mountedRef.current) {
+        setIdCopyStatus('idle');
+      }
+    }, 1800);
   }, []);
 
   const saveNowRef = useRef<() => Promise<SaveResult>>(async () => 'skipped');
@@ -354,6 +400,9 @@ export function TaskDialog({
       mountedRef.current = false;
       if (timerRef.current) {
         clearTimeout(timerRef.current);
+      }
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
       }
     };
   }, []);
@@ -509,7 +558,30 @@ export function TaskDialog({
         ) : null}
 
         {currentTask ? (
-          <dl aria-label="Task timestamps" className="dialog-metadata">
+          <dl aria-label="Task metadata" className="dialog-metadata">
+            <div className="dialog-metadata-item dialog-metadata-item-task-id">
+              <dt className="dialog-metadata-label">ID</dt>
+              <dd className="dialog-id-value">
+                <code ref={taskIdRef} className="dialog-task-id">
+                  {currentTask.id}
+                </code>
+                <button
+                  type="button"
+                  className="btn dialog-id-copy"
+                  onClick={() => void copyTaskId()}
+                  aria-label="Copy task ID"
+                >
+                  Copy
+                </button>
+                <span className="dialog-id-status" aria-live="polite">
+                  {idCopyStatus === 'copied'
+                    ? 'Copied'
+                    : idCopyStatus === 'unavailable'
+                      ? 'Copy unavailable'
+                      : null}
+                </span>
+              </dd>
+            </div>
             <div className="dialog-metadata-item">
               <dt className="dialog-metadata-label">Created</dt>
               <dd>

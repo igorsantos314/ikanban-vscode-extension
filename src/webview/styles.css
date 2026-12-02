@@ -241,12 +241,26 @@ textarea:focus-visible,
 }
 
 .column-title {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
   font-weight: 600;
+}
+
+.column-id {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 42%;
+  overflow: hidden;
+  color: var(--ikanban-muted);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .column-count {
@@ -597,6 +611,18 @@ textarea:focus-visible,
   flex-direction: column;
   gap: 4px;
   padding: 7px 9px;
+}
+
+.task-card-id {
+  display: block;
+  overflow: hidden;
+  color: var(--ikanban-muted);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 9.5px;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .task-card-compact-title {
@@ -1016,6 +1042,39 @@ textarea:focus-visible,
 .dialog-metadata-label {
   color: var(--vscode-foreground);
   font-weight: 600;
+}
+
+.dialog-metadata-item-task-id {
+  min-width: 0;
+  flex: 1 1 100%;
+}
+
+.dialog-id-value {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.dialog-task-id {
+  min-width: 0;
+  color: var(--ikanban-muted);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.dialog-id-copy {
+  padding: 1px 7px;
+  font-size: 10px;
+}
+
+.dialog-id-status {
+  color: var(--ikanban-muted);
+  font-size: 10px;
 }
 
 .dialog-grid {

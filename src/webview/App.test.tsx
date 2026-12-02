@@ -194,6 +194,7 @@ describe('App', () => {
     );
     expect(screen.getByText('Login fails on refresh')).toBeInTheDocument();
     expect(screen.getByText('Issue')).toBeInTheDocument();
+    expect(screen.getByText('550e8400')).toBeInTheDocument();
     expect(document.querySelector('time')).not.toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Compact' }));
@@ -202,6 +203,7 @@ describe('App', () => {
       'aria-pressed',
       'true',
     );
+    expect(screen.getByText('550e8400')).toBeInTheDocument();
     expect(screen.queryByText('Login fails on refresh')).not.toBeInTheDocument();
     expect(screen.queryByText('Issue')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Issue')).toBeInTheDocument();
@@ -226,6 +228,7 @@ describe('App', () => {
         'true',
       ),
     );
+    expect(screen.getByText('550e8400')).toBeInTheDocument();
     expect(screen.queryByText('Login fails on refresh')).not.toBeInTheDocument();
   });
 
@@ -242,6 +245,8 @@ describe('App', () => {
 
     await user.click(screen.getByRole('button', { name: 'Compact' }));
     const card = document.querySelector('[data-task-id="550e8400-e29b-41d4-a716-446655440000"]')!;
+    expect(card.querySelectorAll(':scope > .task-card-id')).toHaveLength(1);
+    expect(card.querySelector(':scope > .task-card-id')).toHaveTextContent('550e8400');
     expect(card.querySelectorAll(':scope > .task-card-compact-title')).toHaveLength(1);
     expect(card.querySelectorAll(':scope > .task-card-compact-meta')).toHaveLength(1);
     expect(card.querySelector('.task-card-description')).toBeNull();

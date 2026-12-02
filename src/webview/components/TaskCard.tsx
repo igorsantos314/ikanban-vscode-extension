@@ -4,6 +4,7 @@ import type { TaskView } from '../../shared/board';
 import { getChecklistProgress } from '../../domain/checklist';
 import type { CardLayout } from '../cardLayout';
 import { formatDeadline } from '../formatDeadline';
+import { shortTaskId } from '../formatTaskId';
 import { formatTimestamp } from '../formatTimestamp';
 import { PRIORITY_VISUALS, PriorityIcon } from '../priorityVisuals';
 import { ChecklistProgress } from './ChecklistProgress';
@@ -72,6 +73,13 @@ export function TaskCardContent({ task, cardLayout }: TaskCardContentProps) {
   if (compact) {
     return (
       <>
+        <span
+          className="task-card-id"
+          title={task.id}
+          aria-label={`Task ID ${task.id}`}
+        >
+          {shortTaskId(task.id)}
+        </span>
         <span className="task-card-compact-title" title={task.title}>
           {task.title}
         </span>
@@ -120,6 +128,14 @@ export function TaskCardContent({ task, cardLayout }: TaskCardContentProps) {
           <span>{priority.label}</span>
         </span>
       </div>
+
+      <span
+        className="task-card-id"
+        title={task.id}
+        aria-label={`Task ID ${task.id}`}
+      >
+        {shortTaskId(task.id)}
+      </span>
 
       <span className="task-card-title" title={task.title}>
         {task.title}

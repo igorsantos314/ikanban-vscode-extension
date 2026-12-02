@@ -11,7 +11,8 @@ A standalone English landing page lives in [`web/`](web/index.html).
 - One YAML file per task, with titles, descriptions, priorities, visual tags, nested checklists, optional deadlines and creation/update timestamps.
 - Drag-and-drop task moves between columns and reordering within a column, plus keyboard move controls.
 - Per-column lazy loading with a 20-task first page, infinite scroll and a **Load more** fallback, backed by a derived, self-repairing index.
-- A reusable create/edit task dialog with click-to-edit fields, debounced autosave, validation, conflict reload, discard confirmation, checklist editing and read-only creation/last-updated timestamps.
+- A reusable create/edit task dialog with click-to-edit fields, debounced autosave, validation, conflict reload, discard confirmation, checklist editing, read-only creation/last-updated timestamps and a copyable full task ID.
+- A discreet short task ID on every card and the persisted column ID in each column header, so a column and task can be cited precisely to an agent.
 - A Command Palette action that creates a task from a column and title prompt and opens the board.
 - A portable agent skill that lets a local LLM or coding assistant install the board contract and create, update, move, reorder and remove tasks directly.
 - A workflow that fits spec-driven development: explicit specs and reviewable YAML cards make low-cost models more predictable while keeping human review in the loop.
@@ -121,7 +122,7 @@ iKanban works well as the visible execution layer of a spec-driven development (
 
 ### Columns
 
-Use **+ Add column** to create a column. The column ID is derived from the title by removing accents, lowercasing and replacing other character runs with hyphens (up to 64 characters, falling back to `column`), and the column directory uses that ID permanently. Renaming a column changes only its title and color; it never renames the directory or changes task IDs. Drag the column header to reorder columns; an overlay follows the pointer, the board previews the new order, and the move is persisted only on drop. A failed reorder restores the previous order. The rest of the column remains reserved for dragging tasks. A focused header can be moved with `Alt+←/→`. Use the header actions to edit the title/color or delete the column.
+Use **+ Add column** to create a column. The column ID is derived from the title by removing accents, lowercasing and replacing other character runs with hyphens (up to 64 characters, falling back to `column`), and the column directory uses that ID permanently. The column header shows that persisted ID next to the title, so you can cite the exact column to an agent. Renaming a column changes only its title and color; it never renames the directory or changes task IDs. Drag the column header to reorder columns; an overlay follows the pointer, the board previews the new order, and the move is persisted only on drop. A failed reorder restores the previous order. The rest of the column remains reserved for dragging tasks. A focused header can be moved with `Alt+←/→`. Use the header actions to edit the title/color or delete the column.
 
 A column can only be deleted when it contains no task files. The final remaining column cannot be deleted. Both cases produce an explanatory message.
 
@@ -131,7 +132,7 @@ Use **+ Add task** in a column, or click anywhere on an existing card to edit it
 
 Drag-and-drop shows the card following the pointer, previews the target column and insertion point before you release it, reserves the space at the drop position and animates the card into place. The move is persisted only when you drop; a failed move restores the previous order and shows an error.
 
-Use the **Expanded** / **Compact** control in the toolbar to switch card density. **Expanded** shows the description, tag labels, checklist bar, deadline and last-updated time. **Compact** is exactly two lines: the title and one metadata line with priority icon, checklist count, tag icons and deadline. The choice is stored in the webview local storage, keyed by workspace name, and restored when the board is reopened.
+Every card shows the first 8 characters of its task UUID above the title; hover it or use a screen reader to get the full ID. Use the **Expanded** / **Compact** control in the toolbar to switch card density. **Expanded** shows the description, tag labels, checklist bar, deadline and last-updated time. **Compact** is three lines: the short task ID, the title and one metadata line with priority icon, checklist count, tag icons and deadline. The choice is stored in the webview local storage, keyed by workspace name, and restored when the board is reopened.
 
 ### Large columns and pagination
 
@@ -147,7 +148,7 @@ A task can have an optional deadline with date and time. In the task dialog, fil
 
 ### Task dialog and autosave
 
-When an existing task is open, text fields start read-only. Click a field (or focus it and press `Enter`/`Space`) to enable editing; it stays editable until the dialog closes. Newly added checklist and checklist-item text fields start editable. Changes save automatically: text is debounced shortly after typing stops, while column, priority, tag, deadline and checklist changes are saved immediately. The dialog states this at the top and shows saving, saved, failed or conflict status.
+When an existing task is open, the metadata strip shows its full UUID with a **Copy** action, so the exact task ID can be pasted into an agent prompt. The ID appears only after the task exists, including immediately after the first autosave of a new task. Text fields start read-only. Click a field (or focus it and press `Enter`/`Space`) to enable editing; it stays editable until the dialog closes. Newly added checklist and checklist-item text fields start editable. Changes save automatically: text is debounced shortly after typing stops, while column, priority, tag, deadline and checklist changes are saved immediately. The dialog states this at the top and shows saving, saved, failed or conflict status.
 
 For a new task, the text fields start editable and the task is created automatically once the title, column and any deadline or checklist fields are valid; later edits update that task. The creation time never changes, and the last-updated time is refreshed after every successful edit, move, reorder or checklist change.
 

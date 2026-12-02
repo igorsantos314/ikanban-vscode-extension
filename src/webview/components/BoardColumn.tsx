@@ -101,6 +101,9 @@ export function BoardColumn({
         <div className="column-identity">
           <span className="column-dot" aria-hidden="true" />
           <h2 className="column-title">{column.title}</h2>
+          <code className="column-id" title={column.id} aria-label={`Column ID ${column.id}`}>
+            {column.id}
+          </code>
           <span
             className="column-count"
             aria-label={`${column.taskCount} ${column.taskCount === 1 ? 'task' : 'tasks'}`}
@@ -206,6 +209,9 @@ export function ColumnOverlay({
         <div className="column-identity">
           <span className="column-dot" aria-hidden="true" />
           <h2 className="column-title">{column.title}</h2>
+          <code className="column-id" title={column.id} aria-label={`Column ID ${column.id}`}>
+            {column.id}
+          </code>
           <span className="column-count">{taskCount}</span>
         </div>
       </header>

@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ColumnView, TaskView } from '../../shared/board';
 import { joinLocalDeadline, splitDueAt } from '../../domain/deadline';
 import { TaskDialog, type TaskDialogPayload } from './TaskDialog';
@@ -323,6 +323,89 @@ describe('TaskDialog autosave', () => {
       }),
       null,
     );
+  });
+});
+
+describe('TaskDialog task identity', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
+  it('shows the full task ID only for an existing task', () => {
+    const first = renderDialog();
+    expect(screen.queryByLabelText('Copy task ID')).not.toBeInTheDocument();
+    expect(screen.queryByText(existingTask.id, { selector: '.dialog-task-id' })).not.toBeInTheDocument();
+    first.unmount();
+
+    renderDialog({ task: existingTask });
+    expect(
+      screen.getByText(existingTask.id, { selector: '.dialog-task-id' }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Copy task ID')).toBeInTheDocument();
+  });
+
+  it('shows the ID after the first autosave creates the task', async () => {
+    const user = userEvent.setup();
+    const createdId = '550e8400-e29b-41d4-a716-446655440099';
+    const onAutosave = vi.fn(
+      async (payload: TaskDialogPayload, current: { id: string; revision: string } | null) =>
+        savedFromPayload(payload, current),
+    );
+    renderDialog({ onAutosave });
+
+    expect(screen.queryByText(createdId, { selector: '.dialog-task-id' })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Title'), 'New task');
+    await waitForAutosave(onAutosave);
+    await waitFor(() =>
+      expect(screen.getByText(createdId, { selector: '.dialog-task-id' })).toBeInTheDocument(),
+    );
+  });
+
+  it('copies the full task ID and confirms', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    renderDialog({ task: existingTask });
+
+    await user.click(screen.getByLabelText('Copy task ID'));
+
+    expect(writeText).toHaveBeenCalledWith(existingTask.id);
+    expect(screen.getByText('Copied')).toBeInTheDocument();
+  });
+
+  it('keeps the ID visible when the clipboard is unavailable', async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error('blocked')) },
+    });
+    renderDialog({ task: existingTask });
+
+    await user.click(screen.getByLabelText('Copy task ID'));
+
+    await waitFor(() => expect(screen.getByText('Copy unavailable')).toBeInTheDocument());
+    expect(
+      screen.getByText(existingTask.id, { selector: '.dialog-task-id' }),
+    ).toBeInTheDocument();
+  });
+
+  it('does not include the task ID in the saved payload', async () => {
+    const user = userEvent.setup();
+    const onAutosave = vi.fn(
+      async (payload: TaskDialogPayload, current: { id: string; revision: string } | null) =>
+        savedFromPayload(payload, current),
+    );
+    renderDialog({ task: existingTask, onAutosave });
+
+    const title = screen.getByLabelText('Title');
+    await user.click(title);
+    await user.type(title, ' updated');
+    await waitForAutosave(onAutosave);
+
+    expect(onAutosave.mock.calls[0]![0]).not.toHaveProperty('id');
   });
 });
 

@@ -12,10 +12,13 @@ import {
   type WebviewPanel,
 } from 'vscode';
 import type { BoardSnapshot } from '../shared/board';
+import type { CodeFlowPatch, CodeFlowStatus } from '../shared/codeflow';
 import type { OpenSpecIndex } from '../shared/openspec';
 import type { ProtocolResponse, WebviewPushMessage } from '../shared/protocol';
 import type { BoardSession } from './session';
 import { BoardWatcher } from './boardWatcher';
+import { CodeFlowRouter } from './codeFlowRouter';
+import { CodeFlowWatcher } from './codeFlowWatcher';
 import type { DiagnosticsManager } from './diagnosticsManager';
 import { toProtocolError } from './errorMapper';
 import {
@@ -35,7 +38,7 @@ export interface BoardPanelDependencies {
   output: OutputChannel;
 }
 
-export type PanelArea = 'board' | 'openSpec';
+export type PanelArea = 'board' | 'openSpec' | 'codeFlow';
 
 export class BoardPanel {
   private static current: BoardPanel | undefined;
@@ -89,6 +92,7 @@ export class BoardPanel {
   private readonly disposables: Disposable[] = [];
   private watcher: BoardWatcher | undefined;
   private openspecWatcher: OpenSpecWatcher | undefined;
+  private codeFlowWatcher: CodeFlowWatcher | undefined;
   private router: PanelMessageRouter | undefined;
   private readonly rootKey: string;
   private version = 0;
@@ -129,15 +133,32 @@ export class BoardPanel {
         log: (message, error) => this.log(message, error),
       },
     );
+    const codeFlowRouter = new CodeFlowRouter(this.dependencies.session.codeFlow, {
+      post: async (message) => this.pushResponse(message),
+      log: (message, error) => this.log(message, error),
+    });
     this.router = new PanelMessageRouter(
       boardRouter,
       openspecRouter,
       (response) => this.pushResponse(response),
+      codeFlowRouter,
     );
     this.openspecWatcher = new OpenSpecWatcher(
       this.dependencies.session.rootUri,
       async (paths) => {
         await this.refreshOpenSpec(paths);
+      },
+      (message, error) => this.log(message, error),
+    );
+    this.codeFlowWatcher = new CodeFlowWatcher(
+      this.dependencies.session.rootUri,
+      async (uris) => {
+        const sessionId = this.dependencies.session.codeFlow.activeSessionId;
+        if (!sessionId) {
+          return;
+        }
+        const patch = this.dependencies.session.codeFlow.invalidate(sessionId, uris);
+        await this.pushCodeFlowUpdate(patch);
       },
       (message, error) => this.log(message, error),
     );
@@ -212,6 +233,33 @@ export class BoardPanel {
     await this.push({ type: 'area/activated', area, version: ++this.version });
   }
 
+  async pushCodeFlowUpdate(patch: CodeFlowPatch): Promise<void> {
+    await this.push({ type: 'codeflow/updated', patch, version: ++this.version });
+  }
+
+  async pushCodeFlowStatus(
+    sessionId: string,
+    generation: number,
+    status: CodeFlowStatus,
+  ): Promise<void> {
+    await this.push({
+      type: 'codeflow/status',
+      sessionId,
+      generation,
+      status,
+      version: ++this.version,
+    });
+  }
+
+  async pushCodeFlowAvailability(available: boolean, message?: string): Promise<void> {
+    await this.push({
+      type: 'codeflow/availability',
+      available,
+      ...(message ? { message } : {}),
+      version: ++this.version,
+    });
+  }
+
   async refreshOpenSpec(paths: readonly string[]): Promise<OpenSpecIndex | undefined> {
     if (this.disposed) {
       return undefined;
@@ -243,6 +291,8 @@ export class BoardPanel {
     this.disposed = true;
     this.watcher?.dispose();
     this.openspecWatcher?.dispose();
+    this.codeFlowWatcher?.dispose();
+    this.dependencies.session.codeFlow.reset();
     for (const disposable of this.disposables) {
       disposable.dispose();
     }

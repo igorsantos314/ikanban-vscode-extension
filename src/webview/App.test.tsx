@@ -151,6 +151,17 @@ describe('App', () => {
     expect(await screen.findByText('Keep me')).toBeInTheDocument();
   });
 
+  it('opens the Code Flow area from the product navigation', async () => {
+    const user = userEvent.setup();
+    const client = fakeClient({ load: snapshot() });
+    render(<App client={client.client} />);
+    await screen.findByText('My Project');
+    await user.click(screen.getByRole('button', { name: 'Code Flow' }));
+    expect(await screen.findByRole('heading', { name: 'Start a flow' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Board' }));
+    expect(await screen.findByText('My Project')).toBeInTheDocument();
+  });
+
   it('renders board metadata, tags, priority and checklist progress', async () => {    const fixes = task();
     const spec = task({
       id: '550e8400-e29b-41d4-a716-446655440010',

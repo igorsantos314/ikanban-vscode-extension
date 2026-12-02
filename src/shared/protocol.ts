@@ -3,6 +3,7 @@ import { PRIORITIES } from '../domain/types';
 import { TAG_IDS } from '../domain/tags';
 import { isoTimestampSchema } from '../infrastructure/yaml/schemas';
 import type { BoardSnapshot } from './board';
+import type { CodeFlowPatch, CodeFlowStatus } from './codeflow';
 import type { OpenSpecIndex } from './openspec';
 
 const emptyPayload = z.object({}).strict();
@@ -325,6 +326,142 @@ const openspecReviewUpdate = z.object({
     .strict(),
 });
 
+const codeFlowPosition = z
+  .object({
+    line: z.number().int().nonnegative(),
+    character: z.number().int().nonnegative(),
+  })
+  .strict();
+
+const codeFlowStart = z.object({
+  type: z.literal('codeflow/startFlow'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      uri: z.string().min(1),
+      position: codeFlowPosition,
+    })
+    .strict(),
+});
+
+const codeFlowSearch = z.object({
+  type: z.literal('codeflow/searchSymbols'),
+  requestId: z.string().min(1),
+  payload: z.object({ query: z.string() }).strict(),
+});
+
+const codeFlowExpand = z.object({
+  type: z.literal('codeflow/expandNode'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      sessionId: z.string().min(1),
+      occurrenceId: z.string().min(1),
+    })
+    .strict(),
+});
+
+const codeFlowCollapse = z.object({
+  type: z.literal('codeflow/collapseNode'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      sessionId: z.string().min(1),
+      occurrenceId: z.string().min(1),
+    })
+    .strict(),
+});
+
+const codeFlowDiscard = z.object({
+  type: z.literal('codeflow/discardBranch'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      sessionId: z.string().min(1),
+      occurrenceId: z.string().min(1),
+    })
+    .strict(),
+});
+
+const codeFlowSource = z.object({
+  type: z.literal('codeflow/getSourceCode'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      sessionId: z.string().min(1),
+      nodeId: z.string().min(1),
+    })
+    .strict(),
+});
+
+const codeFlowContext = z.object({
+  type: z.literal('codeflow/getContext'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      sessionId: z.string().min(1),
+      nodeId: z.string().min(1),
+    })
+    .strict(),
+});
+
+const codeFlowImplementations = z.object({
+  type: z.literal('codeflow/findImplementations'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      sessionId: z.string().min(1),
+      nodeId: z.string().min(1),
+    })
+    .strict(),
+});
+
+const codeFlowBind = z.object({
+  type: z.literal('codeflow/bindImplementation'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      sessionId: z.string().min(1),
+      nodeId: z.string().min(1),
+      targetNodeId: z.string().min(1),
+    })
+    .strict(),
+});
+
+const codeFlowRefreshNode = z.object({
+  type: z.literal('codeflow/refreshNode'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      sessionId: z.string().min(1),
+      nodeId: z.string().min(1),
+    })
+    .strict(),
+});
+
+const codeFlowRefreshFlow = z.object({
+  type: z.literal('codeflow/refreshFlow'),
+  requestId: z.string().min(1),
+  payload: z.object({ sessionId: z.string().min(1) }).strict(),
+});
+
+const codeFlowOpenInEditor = z.object({
+  type: z.literal('codeflow/openInEditor'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      sessionId: z.string().min(1),
+      nodeId: z.string().min(1),
+    })
+    .strict(),
+});
+
+const codeFlowDispose = z.object({
+  type: z.literal('codeflow/disposeSession'),
+  requestId: z.string().min(1),
+  payload: z.object({ sessionId: z.string().min(1) }).strict(),
+});
+
 export const protocolRequestSchema = z.discriminatedUnion('type', [
   boardLoad,
   boardInitialize,
@@ -351,6 +488,19 @@ export const protocolRequestSchema = z.discriminatedUnion('type', [
   openspecCompare,
   openspecReviewLoad,
   openspecReviewUpdate,
+  codeFlowStart,
+  codeFlowSearch,
+  codeFlowExpand,
+  codeFlowCollapse,
+  codeFlowDiscard,
+  codeFlowSource,
+  codeFlowContext,
+  codeFlowImplementations,
+  codeFlowBind,
+  codeFlowRefreshNode,
+  codeFlowRefreshFlow,
+  codeFlowOpenInEditor,
+  codeFlowDispose,
 ]);
 
 export type ProtocolRequest = z.infer<typeof protocolRequestSchema>;
@@ -405,7 +555,29 @@ export type WebviewPushMessage =
   | BoardPushMessage
   | { type: 'openspec/updated'; index: OpenSpecIndex; version: number }
   | { type: 'openspec/error'; error: ProtocolError; version: number }
-  | { type: 'area/activated'; area: 'board' | 'openSpec'; version: number };
+  | {
+      type: 'codeflow/updated';
+      patch: CodeFlowPatch;
+      version: number;
+    }
+  | {
+      type: 'codeflow/status';
+      sessionId: string;
+      generation: number;
+      status: CodeFlowStatus;
+      version: number;
+    }
+  | {
+      type: 'codeflow/availability';
+      available: boolean;
+      message?: string;
+      version: number;
+    }
+  | {
+      type: 'area/activated';
+      area: 'board' | 'openSpec' | 'codeFlow';
+      version: number;
+    };
 
 export type ParsedProtocolRequest =
   | { ok: true; request: ProtocolRequest }

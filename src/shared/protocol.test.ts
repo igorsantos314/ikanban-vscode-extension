@@ -175,6 +175,75 @@ describe('task page protocol', () => {
   });
 });
 
+describe('Code Flow protocol', () => {
+  const sessionId = 'flow-1';
+  const nodeId = 'node-1';
+  const occurrenceId = 'occ-1';
+
+  it('parses start, search, expand and source requests', () => {
+    expect(
+      parseProtocolRequest({
+        requestId: 'cf-1',
+        type: 'codeflow/startFlow',
+        payload: {
+          uri: 'file:///workspace/lib/payment.dart',
+          position: { line: 10, character: 2 },
+        },
+      }).ok,
+    ).toBe(true);
+    expect(
+      parseProtocolRequest({
+        requestId: 'cf-2',
+        type: 'codeflow/searchSymbols',
+        payload: { query: 'register' },
+      }).ok,
+    ).toBe(true);
+    expect(
+      parseProtocolRequest({
+        requestId: 'cf-3',
+        type: 'codeflow/expandNode',
+        payload: { sessionId, occurrenceId },
+      }).ok,
+    ).toBe(true);
+    expect(
+      parseProtocolRequest({
+        requestId: 'cf-4',
+        type: 'codeflow/getSourceCode',
+        payload: { sessionId, nodeId },
+      }).ok,
+    ).toBe(true);
+    expect(
+      parseProtocolRequest({
+        requestId: 'cf-4b',
+        type: 'codeflow/getContext',
+        payload: { sessionId, nodeId },
+      }).ok,
+    ).toBe(true);
+  });
+
+  it('rejects malformed Code Flow positions and payloads', () => {
+    expect(
+      parseProtocolRequest({
+        requestId: 'cf-5',
+        type: 'codeflow/startFlow',
+        payload: { uri: 'file:///a.dart', position: { line: -1, character: 0 } },
+      }).ok,
+    ).toBe(false);
+    expect(
+      parseProtocolRequest({
+        requestId: 'cf-6',
+        type: 'codeflow/expandNode',
+        payload: { sessionId, occurrenceId, extra: true },
+      }).ok,
+    ).toBe(false);
+  });
+
+  it('does not classify Code Flow as a board mutation', () => {
+    expect(MUTATION_TYPES.has('codeflow/expandNode')).toBe(false);
+    expect(MUTATION_TYPES.has('codeflow/disposeSession')).toBe(false);
+  });
+});
+
 describe('OpenSpec protocol', () => {
   it('parses OpenSpec load, element and comparison requests', () => {
     expect(

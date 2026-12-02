@@ -11,6 +11,8 @@ import { scanOpenSpec } from '../infrastructure/openspec/scanner';
 import { YamlBoardRepository } from '../infrastructure/repositories/yamlBoardRepository';
 import { YamlTaskRepository } from '../infrastructure/repositories/yamlTaskRepository';
 import { SystemClock, UuidGenerator } from '../infrastructure/system';
+import type { CodeFlowService } from '../application/codeflow/codeFlowService';
+import { createCodeFlowService } from './codeFlowSession';
 
 export interface BoardSession {
   rootUri: UriLike;
@@ -18,6 +20,7 @@ export interface BoardSession {
   store: YamlFileStore;
   service: BoardService;
   openspec: OpenSpecService;
+  codeFlow: CodeFlowService;
 }
 
 export function createBoardSession(folder: WorkspaceFolderLike): BoardSession {
@@ -41,5 +44,12 @@ export function createBoardSession(folder: WorkspaceFolderLike): BoardSession {
     reviewStore,
     clock: new SystemClock(),
   });
-  return { rootUri: folder.uri, rootName: folder.name, store, service, openspec };
+  return {
+    rootUri: folder.uri,
+    rootName: folder.name,
+    store,
+    service,
+    openspec,
+    codeFlow: createCodeFlowService(folder),
+  };
 }

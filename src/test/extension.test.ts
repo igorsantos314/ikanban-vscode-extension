@@ -80,6 +80,8 @@ suite('iKanban extension', () => {
       'ikanban.initialize',
       'ikanban.open',
       'ikanban.openSpecExplorer',
+      'ikanban.exploreCodeFlow',
+      'ikanban.openCodeFlowExplorer',
       'ikanban.createTask',
       'ikanban.validate',
       'ikanban.refresh',
@@ -98,6 +100,9 @@ suite('iKanban extension', () => {
           activitybar?: Array<{ id: string; icon?: string }>;
         };
         views?: Record<string, Array<{ id: string; type?: string }>>;
+        menus?: {
+          'editor/context'?: Array<{ command?: string; when?: string }>;
+        };
       };
     }
 
@@ -121,6 +126,15 @@ suite('iKanban extension', () => {
     );
     await vscode.workspace.fs.stat(
       vscode.Uri.joinPath(extension.extensionUri, 'resources', 'ikanban.svg'),
+    );
+    const contextMenu = manifest.contributes?.menus?.['editor/context'];
+    assert.ok(
+      contextMenu?.some(
+        (item) =>
+          item.command === 'ikanban.exploreCodeFlow' &&
+          item.when === 'editorLangId == dart',
+      ),
+      'Code Flow should be contributed to the Dart editor context menu',
     );
   });
 
@@ -238,6 +252,11 @@ suite('iKanban extension', () => {
     await request<BoardSnapshot>('board/initialize', {});
     await vscode.commands.executeCommand('ikanban.open');
     await vscode.commands.executeCommand('ikanban.open');
+    assert.strictEqual(api.getOpenPanelCount(), 1);
+  });
+
+  test('opens the Code Flow area without a persisted session', async () => {
+    await api.openCodeFlowExplorer();
     assert.strictEqual(api.getOpenPanelCount(), 1);
   });
 

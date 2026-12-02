@@ -3,6 +3,7 @@ import {
   Selection,
   Uri,
   commands,
+  extensions,
   window,
   workspace,
   type Disposable,
@@ -11,6 +12,7 @@ import {
   type WebviewPanel,
 } from 'vscode';
 import type { BoardSnapshot } from './shared/board';
+import type { CodeFlowPatch, CodeFlowStartResult } from './shared/codeflow';
 import type { ProtocolResponse } from './shared/protocol';
 import {
   IkanbanError,
@@ -19,6 +21,7 @@ import {
   WorkspaceNotTrustedError,
 } from './domain/errors';
 import { BoardPanel } from './vscode/boardPanel';
+import { CodeFlowRouter } from './vscode/codeFlowRouter';
 import { installAgentSkill, type InstallAgentSkillResult } from './vscode/agentSkillInstaller';
 import { DiagnosticsManager } from './vscode/diagnosticsManager';
 import { Debouncer } from './vscode/debounce';
@@ -46,6 +49,8 @@ export interface IkanbanApi {
   initialize(): Promise<BoardSnapshot>;
   open(): Promise<BoardSnapshot>;
   openSpecExplorer(): Promise<void>;
+  exploreCodeFlow(): Promise<void>;
+  openCodeFlowExplorer(): Promise<void>;
   validate(): Promise<BoardSnapshot>;
   refresh(): Promise<BoardSnapshot>;
   dispatch(raw: unknown): Promise<ProtocolResponse>;
@@ -213,6 +218,76 @@ export function activate(context: ExtensionContext): IkanbanApi {
     );
   };
 
+  const openCodeFlowExplorer = async (): Promise<void> => {
+    const folder = await resolveFolder();
+    const session = getSession(folder);
+    const panel = await BoardPanel.show(
+      {
+        extensionUri: context.extensionUri,
+        session,
+        diagnostics,
+        output,
+      },
+      'codeFlow',
+    );
+    const dart = extensions.getExtension('Dart-Code.dart-code');
+    await panel.pushCodeFlowAvailability(
+      Boolean(dart),
+      dart
+        ? undefined
+        : 'Install the Dart extension to explore Dart call flows.',
+    );
+  };
+
+  const exploreCodeFlow = async (): Promise<void> => {
+    const folder = await resolveFolder();
+    const editor = window.activeTextEditor;
+    if (!editor || editor.document.languageId !== 'dart') {
+      throw new ValidationError('Open a Dart file and place the cursor on a function or method.');
+    }
+    const session = getSession(folder);
+    const candidates = await session.codeFlow.resolveEntry(
+      editor.document.uri.toString(),
+      {
+        line: editor.selection.active.line,
+        character: editor.selection.active.character,
+      },
+    );
+    if (candidates.length === 0) {
+      throw new ValidationError(
+        'No Dart function or method could be resolved at the current position.',
+      );
+    }
+    let root = candidates[0]!;
+    if (candidates.length > 1) {
+      const picked = await window.showQuickPick(
+        candidates.map((candidate) => ({
+          label: candidate.name,
+          description: candidate.ownerName ?? candidate.relativePath,
+          detail: candidate.qualifiedName,
+          candidate,
+        })),
+        { placeHolder: 'Select the function or method to explore' },
+      );
+      if (!picked) {
+        return;
+      }
+      root = picked.candidate;
+    }
+    const panel = await BoardPanel.show(
+      {
+        extensionUri: context.extensionUri,
+        session,
+        diagnostics,
+        output,
+      },
+      'codeFlow',
+    );
+    const started = await session.codeFlow.startFromSymbol(root);
+    await panel.activateArea('codeFlow');
+    await panel.pushCodeFlowUpdate(startPatch(started));
+  };
+
   const refresh = async (): Promise<BoardSnapshot> => {
     const folder = await resolveFolder();
     const session = getSession(folder);
@@ -299,6 +374,8 @@ export function activate(context: ExtensionContext): IkanbanApi {
     initialize,
     open,
     openSpecExplorer,
+    exploreCodeFlow,
+    openCodeFlowExplorer,
     validate,
     refresh,
     getOpenPanelCount: () => (BoardPanel.currentPanel ? 1 : 0),
@@ -330,7 +407,15 @@ export function activate(context: ExtensionContext): IkanbanApi {
         canMutate: () => workspace.isTrusted,
         log: (message, error) => logTechnical(output, message, error),
       });
-      const router = new PanelMessageRouter(boardRouter, openspecRouter, () => undefined);
+      const codeFlowRouter = new CodeFlowRouter(session.codeFlow, {
+        log: (message, error) => logTechnical(output, message, error),
+      });
+      const router = new PanelMessageRouter(
+        boardRouter,
+        openspecRouter,
+        () => undefined,
+        codeFlowRouter,
+      );
       return router.handle(raw);
     },
   };
@@ -355,6 +440,8 @@ export function activate(context: ExtensionContext): IkanbanApi {
     }),
     command('ikanban.open', open),
     command('ikanban.openSpecExplorer', openSpecExplorer),
+    command('ikanban.exploreCodeFlow', exploreCodeFlow),
+    command('ikanban.openCodeFlowExplorer', openCodeFlowExplorer),
     command('ikanban.createTask', createTask),
     command('ikanban.validate', validate, (result) => {
       const snapshot = result as BoardSnapshot;
@@ -417,6 +504,20 @@ export function activate(context: ExtensionContext): IkanbanApi {
 
 export function deactivate(): void {
   // Resources are owned by the extension context subscriptions.
+}
+
+function startPatch(result: CodeFlowStartResult): CodeFlowPatch {
+  return {
+    sessionId: result.sessionId,
+    generation: result.generation,
+    addedNodes: result.nodes,
+    addedEdges: result.edges,
+    addedOccurrences: result.occurrences,
+    rootOccurrenceId: result.rootOccurrenceId,
+    selectedOccurrenceId: result.rootOccurrenceId,
+    filters: result.filters,
+    status: result.status,
+  };
 }
 
 function mapFolders(): WorkspaceFolderLike[] {

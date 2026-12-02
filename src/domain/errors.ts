@@ -9,7 +9,14 @@ export type ErrorCode =
   | 'WorkspaceNotAvailableError'
   | 'WorkspaceNotTrustedError'
   | 'ReviewElementMissing'
-  | 'ReviewDocumentMismatch';
+  | 'ReviewDocumentMismatch'
+  | 'CodeFlowUnavailable'
+  | 'CodeFlowLimit'
+  | 'CodeFlowTimeout'
+  | 'CodeFlowStaleSession'
+  | 'CodeFlowSymbolNotFound'
+  | 'CodeFlowSourceUnavailable'
+  | 'CodeFlowInvalidRequest';
 
 export class IkanbanError extends Error {
   readonly code: ErrorCode;
@@ -88,5 +95,50 @@ export class WorkspaceNotTrustedError extends IkanbanError {
       'WorkspaceNotTrustedError',
       'iKanban requires a trusted workspace to create and modify board files.',
     );
+  }
+}
+
+export class CodeFlowUnavailableError extends IkanbanError {
+  constructor(message = 'Dart language analysis is not available in this workspace.') {
+    super('CodeFlowUnavailable', message);
+  }
+}
+
+export class CodeFlowLimitError extends IkanbanError {
+  constructor(limit: string) {
+    super('CodeFlowLimit', `Code Flow limit reached: ${limit}.`);
+  }
+}
+
+export class CodeFlowTimeoutError extends IkanbanError {
+  constructor() {
+    super(
+      'CodeFlowTimeout',
+      'The Dart language provider did not respond in time. The flow is unchanged.',
+    );
+  }
+}
+
+export class CodeFlowStaleSessionError extends IkanbanError {
+  constructor() {
+    super('CodeFlowStaleSession', 'This Code Flow session is no longer current. Start a new flow.');
+  }
+}
+
+export class CodeFlowSymbolNotFoundError extends IkanbanError {
+  constructor() {
+    super('CodeFlowSymbolNotFound', 'No Dart function or method could be resolved at this position.');
+  }
+}
+
+export class CodeFlowSourceUnavailableError extends IkanbanError {
+  constructor(message = 'The complete source range could not be resolved safely.') {
+    super('CodeFlowSourceUnavailable', message);
+  }
+}
+
+export class CodeFlowInvalidRequestError extends IkanbanError {
+  constructor(message: string) {
+    super('CodeFlowInvalidRequest', message);
   }
 }

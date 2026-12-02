@@ -95,6 +95,9 @@ export class BoardClient implements BoardClientLike {
       message.type === 'board/error' ||
       message.type === 'openspec/updated' ||
       message.type === 'openspec/error' ||
+      message.type === 'codeflow/updated' ||
+      message.type === 'codeflow/status' ||
+      message.type === 'codeflow/availability' ||
       message.type === 'area/activated'
     ) {
       if (message.version <= this.lastPushVersion) {

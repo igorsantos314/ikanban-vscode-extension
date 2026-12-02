@@ -32,6 +32,7 @@ import { TaskCardOverlay, type KeyboardMoveDirection } from './components/TaskCa
 import { TaskDialog, type TaskDialogPayload, type TaskDialogTaskRef } from './components/TaskDialog';
 import { ValidationPanel } from './components/ValidationPanel';
 import { ProductNav } from './components/ProductNav';
+import { CodeFlowExplorer } from './codeflow/CodeFlowExplorer';
 import { OpenSpecExplorer } from './openspec/OpenSpecExplorer';
 import {
   boardReducer,
@@ -46,8 +47,12 @@ export function App({ client }: { client?: BoardClientLike }) {
   const ownedClient = useMemo(() => (client ? undefined : createWebviewBoardClient()), [client]);
   const boardClient = client ?? ownedClient;
   const [state, dispatch] = useReducer(boardReducer, initialBoardState);
-  const [activeArea, setActiveArea] = useState<'board' | 'openSpec'>(() =>
-    document.body.dataset.area === 'openSpec' ? 'openSpec' : 'board',
+  const [activeArea, setActiveArea] = useState<'board' | 'openSpec' | 'codeFlow'>(() =>
+    document.body.dataset.area === 'openSpec'
+      ? 'openSpec'
+      : document.body.dataset.area === 'codeFlow'
+        ? 'codeFlow'
+        : 'board',
   );
   const [moveInProgress, setMoveInProgress] = useState(false);
   const deletedTaskIdsRef = useRef(new Set<string>());
@@ -683,6 +688,9 @@ export function App({ client }: { client?: BoardClientLike }) {
       </div>
       <div className="flex min-h-0 flex-1 flex-col" hidden={activeArea !== 'openSpec'}>
         <OpenSpecExplorer client={boardClient} active={activeArea === 'openSpec'} />
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col" hidden={activeArea !== 'codeFlow'}>
+        <CodeFlowExplorer client={boardClient} active={activeArea === 'codeFlow'} />
       </div>
     </div>
   );

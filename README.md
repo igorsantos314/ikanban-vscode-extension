@@ -15,6 +15,7 @@ A standalone English landing page lives in [`web/`](web/index.html).
 - A discreet short task ID on every card and the persisted column ID in each column header, so a column and task can be cited precisely to an agent.
 - A Command Palette action that creates a task from a column and title prompt and opens the board.
 - A portable agent skill that lets a local LLM or coding assistant install the board contract and create, update, move, reorder and remove tasks directly.
+- A Dart-only Code Flow Explorer that follows direct calls on demand, shows complete source, finds candidate implementations and projects the loaded graph as a tree or graph.
 - A workflow that fits spec-driven development: explicit specs and reviewable YAML cards make low-cost models more predictable while keeping human review in the loop.
 - Validation of YAML syntax, document schemas and cross-file relationships, published to the VS Code Problems panel.
 - External file-change detection with debounced refresh and optimistic revision checks to prevent silently overwriting manual edits.
@@ -51,6 +52,8 @@ For continuous Extension Host compilation use `npm run watch`; rebuild the webvi
 | `iKanban: Initialize Board` | Creates `.ikanban` with `board.yaml` and the default **Backlog**, **To Do**, **In Progress**, **Tests**, **Review** and **Done** columns. Idempotent and never overwrites an existing board. |
 | `iKanban: Open Board` | Opens or reveals the board panel and refreshes it from disk. Shows an initialization state when no board exists. |
 | `iKanban: Open OpenSpec Explorer` | Opens or reveals the shared iKanban panel in the OpenSpec area, or switches to it through the `OpenSpec` navigation option. |
+| `iKanban: Explore Code Flow` | Resolves the Dart function or method at the cursor, opens the shared iKanban panel in the Code Flow area and loads only its direct calls. Also available in the Dart editor context menu. |
+| `iKanban: Open Code Flow Explorer` | Opens or reveals the shared panel in the Code Flow area without an entry symbol, so a Dart symbol can be searched explicitly. |
 | `iKanban: Create New Task` | Prompts for an existing column and a title, creates the task at the top of that column with default fields (medium priority, no tags or checklists) and opens the board so details can be added in the task dialog. |
 | `iKanban: Validate Board` | Reloads the board, publishes diagnostics and reports an issue summary. |
 | `iKanban: Refresh Board` | Reloads the board and updates the open panel. |
@@ -108,6 +111,20 @@ iKanban can also read an OpenSpec project from the selected workspace without mo
 The Explorer discovers `openspec/specs`, active changes, archived changes and `config.yaml` locally. It builds a tree of capabilities, requirements, scenarios, proposals, designs, delta specs and tasks; the details panel shows requirement cards, GIVEN/WHEN/THEN scenario steps, change dashboards, task progress and requirement comparisons. Structured, Document and Focus reading modes are available, and `Open Source File` opens the original Markdown at the selected element.
 
 All OpenSpec documents remain read-only and authoritative. The Explorer never creates, edits, archives or applies a change. Human review state such as `Reviewed`, `Needs Revision`, notes and `Content Updated` is stored separately in `.ikanban/.openspec-review/reviews.json`; it never changes source Markdown and is not OpenSpec approval or proof that implementation or tests are complete. Review records are scoped to the selected workspace, and an untrusted workspace cannot write them. The Explorer works offline and does not require an AI service.
+
+## Code Flow Explorer
+
+The Code Flow Explorer is a read-only Dart navigation aid. Put the cursor on a Dart function or method, run `iKanban: Explore Code Flow` from the Command Palette or the Dart editor context menu, and the shared iKanban panel opens in the Code Flow area with that symbol as the root. The root's direct calls are loaded immediately; every other node is expanded only when you ask for it.
+
+The **Tree** view is the default and shows symbol type, owner, state, call count and circular references. The **Graph** view projects the same already-loaded data with a left-to-right layout, zoom, pan and fit controls; switching views does not call the Dart language provider again. Selecting a node loads its complete declaration and body with real line numbers and Dart syntax highlighting. The **Calls** tab lists the calls already loaded and their call sites, and the **Implementations** tab queries candidate implementations on demand. A candidate is explicitly labeled as a candidate, not as the runtime-active implementation. Manual bindings stay in the current session.
+
+The explorer uses only public VS Code language-provider commands already served by the Dart extension. It does not start another analysis server, build an index, run project code, modify files, call an AI service or send source anywhere. Dart extension unavailability, empty provider responses, stale ranges, timeouts and graph limits are shown explicitly; when a complete source range cannot be resolved safely, use **Open in Editor** instead of expecting guessed code.
+
+Expansion is lazy and bounded: one active session, 300 unique nodes, 1,000 edges, 500 visible occurrences, depth 20, 50 calls per batch, two concurrent provider requests, a 20-request queue, 100 expansion-cache entries, 50 source-cache entries and a 15-second logical query timeout. Filters for workspace, external packages, Dart/Flutter SDK and generated files only project loaded data; they do not trigger a full re-analysis. Generated suffixes default to `.g.dart`, `.freezed.dart`, `.mocks.dart` and `.config.dart` and can be changed through `ikanban.codeFlow.generatedSuffixes`. Closing the panel, changing workspace or starting a new flow disposes the session, caches, timers and listeners.
+
+The Graph view and Dart highlighting are bundled with `@xyflow/react` (MIT), `@dagrejs/dagre` (MIT) and `highlight.js` (BSD-3-Clause). Everything runs locally in the webview; no runtime network request is made for these features. The current webview bundle is approximately 711 kB before gzip (226 kB gzip) and 81 kB of CSS (14 kB gzip), including the existing board, OpenSpec and Code Flow surfaces.
+
+Dart provider behavior varies with the Dart SDK and extension versions. The proof-of-concept suite in `src/test/codeflow.test.ts` records actual call-hierarchy, source-range and implementation results when the Dart extension is available; if it is not installed, those tests skip and report the limitation rather than pretending success.
 
 ## Spec-Driven Development
 

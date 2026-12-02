@@ -1,4 +1,6 @@
-export type ProductArea = 'board' | 'openSpec' | 'codeFlow';
+import type { ProductArea } from '../areaPersistence';
+
+export type { ProductArea };
 
 export function ProductNav({
   active,

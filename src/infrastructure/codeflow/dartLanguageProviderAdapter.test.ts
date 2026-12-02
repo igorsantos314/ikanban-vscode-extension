@@ -30,6 +30,10 @@ class FakeApi implements DartProviderApi {
   opened: Array<{ uri: string; range: CodeFlowRange }> = [];
   outgoingInput: unknown;
 
+  isDartExtensionAvailable(): boolean {
+    return true;
+  }
+
   async prepareCallHierarchy(): Promise<RawCallHierarchyItem[]> {
     return this.prepareResult;
   }
@@ -79,6 +83,11 @@ class FakeApi implements DartProviderApi {
 }
 
 describe('DartLanguageProviderAdapter', () => {
+  it('reports Dart extension availability', async () => {
+    const adapter = new DartLanguageProviderAdapter(new FakeApi());
+    await expect(adapter.isAvailable()).resolves.toBe(true);
+  });
+
   it('maps call-hierarchy items and preserves the provider handle', async () => {
     const api = new FakeApi();
     api.prepareResult = [item('registerPayment', 10)];

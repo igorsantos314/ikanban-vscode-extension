@@ -40,6 +40,7 @@ export interface RawDocument {
 }
 
 export interface DartProviderApi {
+  isDartExtensionAvailable(): boolean;
   prepareCallHierarchy(uri: string, position: CodeFlowPosition): Promise<RawCallHierarchyItem[]>;
   provideOutgoingCalls(item: unknown): Promise<RawOutgoingCall[]>;
   executeImplementationProvider(uri: string, position: CodeFlowPosition): Promise<RawSymbol[]>;
@@ -54,6 +55,10 @@ export interface DartProviderApi {
 
 export class DartLanguageProviderAdapter implements LanguageProviderAdapter {
   constructor(private readonly api: DartProviderApi) {}
+
+  async isAvailable(): Promise<boolean> {
+    return this.api.isDartExtensionAvailable();
+  }
 
   async prepare(uri: string, position: CodeFlowPosition): Promise<ProviderSymbol[]> {
     const items = await this.api.prepareCallHierarchy(uri, position);

@@ -35,6 +35,7 @@ export interface ProviderDocument {
 }
 
 export interface LanguageProviderAdapter {
+  isAvailable(): Promise<boolean>;
   prepare(uri: string, position: CodeFlowPosition): Promise<ProviderSymbol[]>;
   outgoingCalls(symbol: ProviderSymbol): Promise<ProviderCall[]>;
   implementations(uri: string, position: CodeFlowPosition): Promise<ProviderSymbol[]>;

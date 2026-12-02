@@ -84,6 +84,38 @@ suite('Code Flow Explorer Dart integration', () => {
     }
   });
 
+  test('resolves the caller from a call site and from inside the body', async function () {
+    if (!dartAvailable) {
+      this.skip();
+    }
+    const { uri, document } = await fixture('payment_cubit.dart');
+    for (const needle of ['await useCase.call', 'await sharedAudit']) {
+      const position = positionOf(document, needle);
+      const started = await request<CodeFlowStartResult>('codeflow/startFlow', {
+        uri: uri.toString(),
+        position: { line: position.line, character: position.character },
+      });
+      const rootNode = started.nodes.find((node) => node.id === started.rootNodeId);
+      assert.strictEqual(rootNode?.name, 'registerPayment', `root for ${needle}`);
+    }
+  });
+
+  test('ships the standalone Dart sample', async () => {
+    const extension = vscode.extensions.all.find(
+      (candidate) => candidate.packageJSON.name === 'ikanban',
+    );
+    assert.ok(extension);
+    await vscode.workspace.fs.stat(
+      vscode.Uri.joinPath(
+        extension.extensionUri,
+        'samples',
+        'dart_flow_demo',
+        'lib',
+        'payment_cubit.dart',
+      ),
+    );
+  });
+
   test('finds candidate implementations for an interface', async function () {
     if (!dartAvailable) {
       this.skip();

@@ -20,7 +20,7 @@ import {
   WorkspaceNotAvailableError,
   WorkspaceNotTrustedError,
 } from './domain/errors';
-import { BoardPanel } from './vscode/boardPanel';
+import { BoardPanel, type PanelArea } from './vscode/boardPanel';
 import { CodeFlowRouter } from './vscode/codeFlowRouter';
 import { installAgentSkill, type InstallAgentSkillResult } from './vscode/agentSkillInstaller';
 import { DiagnosticsManager } from './vscode/diagnosticsManager';
@@ -140,13 +140,19 @@ export function activate(context: ExtensionContext): IkanbanApi {
     }
   };
 
-  const showPanel = async (session: BoardSession): Promise<BoardPanel> =>
-    BoardPanel.show({
-      extensionUri: context.extensionUri,
-      session,
-      diagnostics,
-      output,
-    });
+  const showPanel = async (
+    session: BoardSession,
+    area: PanelArea = 'board',
+  ): Promise<BoardPanel> =>
+    BoardPanel.show(
+      {
+        extensionUri: context.extensionUri,
+        session,
+        diagnostics,
+        output,
+      },
+      area,
+    );
 
   const resolveFolder = async (alwaysPick = false): Promise<WorkspaceFolderLike> => {
     const folder = await resolver.resolve({ alwaysPick });
@@ -242,7 +248,7 @@ export function activate(context: ExtensionContext): IkanbanApi {
   const exploreCodeFlow = async (): Promise<void> => {
     const folder = await resolveFolder();
     const editor = window.activeTextEditor;
-    if (!editor || editor.document.languageId !== 'dart') {
+    if (!editor) {
       throw new ValidationError('Open a Dart file and place the cursor on a function or method.');
     }
     const session = getSession(folder);

@@ -4,6 +4,7 @@ import {
   Selection,
   Uri,
   commands,
+  extensions,
   window,
   workspace,
   type CallHierarchyItem,
@@ -27,6 +28,10 @@ import {
 } from '../infrastructure/codeflow/classify';
 
 export class VscodeDartProviderApi implements DartProviderApi {
+  isDartExtensionAvailable(): boolean {
+    return Boolean(extensions.getExtension('Dart-Code.dart-code'));
+  }
+
   async prepareCallHierarchy(
     uri: string,
     position: CodeFlowPosition,

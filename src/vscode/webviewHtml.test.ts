@@ -25,6 +25,16 @@ describe('webview HTML', () => {
     expect(html).toContain('<div id="root"></div>');
   });
 
+  it('omits the explicit area on restore and includes it for commands', () => {
+    expect(buildWebviewHtml(options)).not.toContain('data-area=');
+    expect(buildWebviewHtml({ ...options, area: 'codeFlow' })).toContain(
+      '<body data-area="codeFlow">',
+    );
+    expect(buildWebviewHtml({ ...options, area: 'board' })).toContain(
+      '<body data-area="board">',
+    );
+  });
+
   it('shows build instructions when assets are missing', () => {
     const html = buildMissingAssetsHtml('iKanban');
     expect(html).toContain('npm run build:webview');

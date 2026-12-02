@@ -1,10 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardSnapshot, TaskView } from '../shared/board';
 import { emptyOpenSpecIndex } from '../shared/openspec';
 import type { BoardClientLike } from './api/boardClient';
-import type { BoardPushMessage, ProtocolRequestType, WebviewPushMessage } from '../shared/protocol';
+import type { ProtocolRequestType, WebviewPushMessage } from '../shared/protocol';
 import { formatDeadline } from './formatDeadline';
 import { App } from './App';
 
@@ -76,7 +76,8 @@ interface FakeOptions {
   onRequest?: (type: ProtocolRequestType, payload: unknown) => unknown;
 }
 
-function fakeClient(options: FakeOptions = {}) {  let listener: ((message: BoardPushMessage) => void) | undefined;
+function fakeClient(options: FakeOptions = {}) {
+  let listener: ((message: WebviewPushMessage) => void) | undefined;
   const request = vi.fn(async (type: ProtocolRequestType, payload: unknown) => {
     if (options.onRequest) {
       const result = options.onRequest(type, payload);
@@ -102,13 +103,19 @@ function fakeClient(options: FakeOptions = {}) {  let listener: ((message: Board
   return {
     client,
     request,
-    push: (message: BoardPushMessage) => listener?.(message),    unsubscribe,
+    push: (message: WebviewPushMessage) => listener?.(message),
+    unsubscribe,
   };
 }
 
 describe('App', () => {
   beforeEach(() => {
     localStorage.clear();
+    delete document.body.dataset.area;
+  });
+
+  afterEach(() => {
+    delete document.body.dataset.area;
   });
 
   it('shows a loading state before the board arrives', async () => {
@@ -149,6 +156,40 @@ describe('App', () => {
     expect(await screen.findByText('OpenSpec Explorer')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Board' }));
     expect(await screen.findByText('Keep me')).toBeInTheDocument();
+  });
+
+  it('restores the last active area from local storage', async () => {
+    localStorage.setItem('ikanban.activeArea', 'codeFlow');
+    const client = fakeClient({ load: snapshot() });
+    render(<App client={client.client} />);
+    expect(
+      await screen.findByRole('heading', { name: 'Start a flow' }),
+    ).toBeInTheDocument();
+  });
+
+  it('prefers an explicit host area over the persisted area', async () => {
+    localStorage.setItem('ikanban.activeArea', 'board');
+    document.body.dataset.area = 'codeFlow';
+    const client = fakeClient({ load: snapshot() });
+    render(<App client={client.client} />);
+    expect(
+      await screen.findByRole('heading', { name: 'Start a flow' }),
+    ).toBeInTheDocument();
+  });
+
+  it('persists product navigation changes and area activation pushes', async () => {
+    const user = userEvent.setup();
+    const client = fakeClient({ load: snapshot() });
+    render(<App client={client.client} />);
+    await screen.findByText('My Project');
+    await user.click(screen.getByRole('button', { name: 'Code Flow' }));
+    expect(localStorage.getItem('ikanban.activeArea')).toBe('codeFlow');
+    await user.click(screen.getByRole('button', { name: 'Board' }));
+    expect(localStorage.getItem('ikanban.activeArea')).toBe('board');
+    act(() => {
+      client.push({ type: 'area/activated', area: 'openSpec', version: 1 });
+    });
+    expect(localStorage.getItem('ikanban.activeArea')).toBe('openSpec');
   });
 
   it('opens the Code Flow area from the product navigation', async () => {

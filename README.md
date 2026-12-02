@@ -114,7 +114,9 @@ All OpenSpec documents remain read-only and authoritative. The Explorer never cr
 
 ## Code Flow Explorer
 
-The Code Flow Explorer is a read-only Dart navigation aid. Put the cursor on a Dart function or method, run `iKanban: Explore Code Flow` from the Command Palette or the Dart editor context menu, and the shared iKanban panel opens in the Code Flow area with that symbol as the root. The root's direct calls are loaded immediately; every other node is expanded only when you ask for it.
+The Code Flow Explorer is a read-only Dart navigation aid. Put the cursor on a Dart function or method, run `iKanban: Explore Code Flow` from the Command Palette or the Dart editor context menu, and the shared iKanban panel opens in the Code Flow area with that symbol as the root. The root's direct calls are loaded immediately; every other node is expanded only when you ask for it. If the cursor is on a call site or inside a method body, iKanban uses document symbols to resolve the enclosing function or method before retrying the call hierarchy.
+
+A standalone sample is included at `samples/dart_flow_demo`. Open that folder as the VS Code workspace, install the Dart extension/SDK, open `lib/payment_cubit.dart`, place the cursor on `registerPayment` or inside its body, and run Explore Code Flow. The sample README documents the expected `PaymentCubit → UseCase → Repository → Implementation → DAO` path, the second repository candidate, the shared function, recursion, callbacks and the generated-file filter. The sample was verified with `dart analyze` (`No issues found!`).
 
 The **Tree** view is the default and shows symbol type, owner, state, call count and circular references. The **Graph** view projects the same already-loaded data with a left-to-right layout, zoom, pan and fit controls; switching views does not call the Dart language provider again. Selecting a node loads its complete declaration and body with real line numbers and Dart syntax highlighting. The **Calls** tab lists the calls already loaded and their call sites, and the **Implementations** tab queries candidate implementations on demand. A candidate is explicitly labeled as a candidate, not as the runtime-active implementation. Manual bindings stay in the current session.
 
@@ -125,6 +127,8 @@ Expansion is lazy and bounded: one active session, 300 unique nodes, 1,000 edges
 The Graph view and Dart highlighting are bundled with `@xyflow/react` (MIT), `@dagrejs/dagre` (MIT) and `highlight.js` (BSD-3-Clause). Everything runs locally in the webview; no runtime network request is made for these features. The current webview bundle is approximately 711 kB before gzip (226 kB gzip) and 81 kB of CSS (14 kB gzip), including the existing board, OpenSpec and Code Flow surfaces.
 
 Dart provider behavior varies with the Dart SDK and extension versions. The proof-of-concept suite in `src/test/codeflow.test.ts` records actual call-hierarchy, source-range and implementation results when the Dart extension is available; if it is not installed, those tests skip and report the limitation rather than pretending success.
+
+The last active iKanban area is remembered in webview local storage. If the webview is hidden and recreated, it returns to Board, OpenSpec or Code Flow instead of forcing Board. Explicit commands still win: `iKanban: Open Board` opens Board and remembers it, `iKanban: Open OpenSpec Explorer` opens OpenSpec, and the Code Flow commands open Code Flow. The Code Flow graph/session itself is not persisted; after a recreation, the Code Flow area opens in its symbol-search state.
 
 ## Spec-Driven Development
 

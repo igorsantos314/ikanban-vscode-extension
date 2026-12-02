@@ -8,6 +8,7 @@ import type {
   CodeFlowStartResult,
 } from '../../shared/codeflow';
 import { CodeFlowUnavailableError } from '../../domain/errors';
+import { findEnclosingSymbol } from './entryResolution';
 import { FlowEngine } from './flowEngine';
 import type { LanguageProviderAdapter, ProviderSymbol } from './ports';
 
@@ -30,10 +31,61 @@ export class CodeFlowService {
     uri: string,
     position: { line: number; character: number },
   ): Promise<ProviderSymbol[]> {
+    const looksDart = /\.dart(?:$|\?)/i.test(uri);
+    if (looksDart && !(await this.adapter.isAvailable())) {
+      throw new CodeFlowUnavailableError(
+        'The Dart extension is unavailable. Install it, then use Open Code Flow Explorer to search for a symbol.',
+      );
+    }
     if (!(await this.adapter.isDartDocument(uri))) {
       throw new CodeFlowUnavailableError('Code Flow supports Dart files only.');
     }
-    return this.adapter.prepare(uri, position);
+    if (!(await this.adapter.isAvailable())) {
+      throw new CodeFlowUnavailableError(
+        'The Dart extension is unavailable. Install it, then use Open Code Flow Explorer to search for a symbol.',
+      );
+    }
+
+    let direct: ProviderSymbol[] = [];
+    try {
+      direct = await this.adapter.prepare(uri, position);
+    } catch {
+      throw new CodeFlowUnavailableError(
+        'Dart analysis could not resolve this position. Wait for analysis to finish, or use Open Code Flow Explorer to search for a symbol.',
+      );
+    }
+    if (direct.length > 0) {
+      return direct;
+    }
+
+    let enclosing: ProviderSymbol | undefined;
+    try {
+      const symbols = await this.adapter.documentSymbols(uri);
+      enclosing = findEnclosingSymbol(symbols, position);
+    } catch {
+      enclosing = undefined;
+    }
+    if (!enclosing) {
+      throw new CodeFlowUnavailableError(
+        'Place the cursor inside a Dart function or method, or use Open Code Flow Explorer to search by name.',
+      );
+    }
+
+    let retried: ProviderSymbol[] = [];
+    try {
+      retried = await this.adapter.prepare(uri, {
+        line: enclosing.selectionRange.startLine,
+        character: enclosing.selectionRange.startCharacter,
+      });
+    } catch {
+      retried = [];
+    }
+    if (retried.length > 0) {
+      return retried;
+    }
+    throw new CodeFlowUnavailableError(
+      'Dart analysis found the enclosing symbol but returned no call hierarchy. Wait for analysis to finish, then retry or use Open Code Flow Explorer to search.',
+    );
   }
 
   async start(

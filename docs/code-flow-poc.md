@@ -76,3 +76,7 @@ No source was sent to an external service and no project code was executed durin
 | Central success criterion: lower cognitive effort | Addressed | Context-preserving tree/graph plus full source and breadcrumbs |
 
 The only outstanding verification is executing the three Dart E2E tests with the Dart extension and SDK installed. They are deliberately skipped rather than simulated.
+
+## Follow-up: sample and cursor fallback
+
+The standalone sample is at `samples/dart_flow_demo` and was verified with `dart analyze` (`No issues found!`). Entry resolution now falls back to `executeDocumentSymbolProvider` when `prepareCallHierarchy` at the cursor returns nothing, selects the innermost enclosing function/method/constructor and retries at its selection range. The Dart E2E suite covers a method name, a call site and a body position when the Dart extension is available; without the extension those cases remain pending rather than simulated.

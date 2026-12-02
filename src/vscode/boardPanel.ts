@@ -49,14 +49,16 @@ export class BoardPanel {
 
   static async show(
     dependencies: BoardPanelDependencies,
-    area: PanelArea = 'board',
+    area?: PanelArea,
   ): Promise<BoardPanel> {
     const rootKey = dependencies.session.rootUri.toString();
     if (BoardPanel.current) {
       if (BoardPanel.current.rootKey === rootKey) {
         BoardPanel.current.panel.reveal();
         await BoardPanel.current.refresh();
-        await BoardPanel.current.activateArea(area);
+        if (area) {
+          await BoardPanel.current.activateArea(area);
+        }
         return BoardPanel.current;
       }
       BoardPanel.current.dispose();
@@ -101,7 +103,7 @@ export class BoardPanel {
   private constructor(
     private readonly panel: WebviewPanel,
     private readonly dependencies: BoardPanelDependencies,
-    private readonly area: PanelArea = 'board',
+    private readonly area?: PanelArea,
   ) {
     this.rootKey = dependencies.session.rootUri.toString();
   }
@@ -318,7 +320,7 @@ export class BoardPanel {
       scriptUri: this.panel.webview.asWebviewUri(script).toString(),
       styleUri: this.panel.webview.asWebviewUri(style).toString(),
       title: 'iKanban',
-      area: this.area,
+      ...(this.area ? { area: this.area } : {}),
     });
   }
 

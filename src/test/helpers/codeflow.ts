@@ -86,9 +86,14 @@ export class FakeLanguageProviderAdapter implements LanguageProviderAdapter {
   implementationError: Error | undefined;
   opened: Array<{ uri: string; range: CodeFlowRange }> = [];
   calls: string[] = [];
+  available = true;
 
   constructor() {
     this.documents.set('file:///workspace/lib/payment.dart', textDocument());
+  }
+
+  async isAvailable(): Promise<boolean> {
+    return this.available;
   }
 
   async prepare(uri: string, position: CodeFlowPosition): Promise<ProviderSymbol[]> {

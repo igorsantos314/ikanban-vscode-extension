@@ -32,6 +32,12 @@ import { TaskCardOverlay, type KeyboardMoveDirection } from './components/TaskCa
 import { TaskDialog, type TaskDialogPayload, type TaskDialogTaskRef } from './components/TaskDialog';
 import { ValidationPanel } from './components/ValidationPanel';
 import { ProductNav } from './components/ProductNav';
+import {
+  isProductArea,
+  readActiveArea,
+  writeActiveArea,
+  type ProductArea,
+} from './areaPersistence';
 import { CodeFlowExplorer } from './codeflow/CodeFlowExplorer';
 import { OpenSpecExplorer } from './openspec/OpenSpecExplorer';
 import {
@@ -47,16 +53,27 @@ export function App({ client }: { client?: BoardClientLike }) {
   const ownedClient = useMemo(() => (client ? undefined : createWebviewBoardClient()), [client]);
   const boardClient = client ?? ownedClient;
   const [state, dispatch] = useReducer(boardReducer, initialBoardState);
-  const [activeArea, setActiveArea] = useState<'board' | 'openSpec' | 'codeFlow'>(() =>
-    document.body.dataset.area === 'openSpec'
-      ? 'openSpec'
-      : document.body.dataset.area === 'codeFlow'
-        ? 'codeFlow'
-        : 'board',
-  );
+  const [activeArea, setActiveArea] = useState<ProductArea>(() => {
+    const explicit = document.body.dataset.area;
+    return isProductArea(explicit)
+      ? explicit
+      : readActiveArea() ?? 'board';
+  });
   const [moveInProgress, setMoveInProgress] = useState(false);
   const deletedTaskIdsRef = useRef(new Set<string>());
   const loadingPagesRef = useRef(new Set<string>());
+
+  useEffect(() => {
+    const explicit = document.body.dataset.area;
+    if (isProductArea(explicit)) {
+      writeActiveArea(explicit);
+    }
+  }, []);
+
+  const changeArea = useCallback((area: ProductArea) => {
+    setActiveArea(area);
+    writeActiveArea(area);
+  }, []);
 
   useEffect(() => {
     if (!boardClient) {
@@ -83,6 +100,7 @@ export function App({ client }: { client?: BoardClientLike }) {
         dispatch({ type: 'banner', banner: { kind: 'error', message: message.error.message } });
       } else if (message.type === 'area/activated') {
         setActiveArea(message.area);
+        writeActiveArea(message.area);
       }
     });
     return () => {
@@ -491,7 +509,7 @@ export function App({ client }: { client?: BoardClientLike }) {
 
   return (
     <div className="flex h-full flex-col">
-      <ProductNav active={activeArea} onChange={setActiveArea} />
+      <ProductNav active={activeArea} onChange={changeArea} />
       <div className="flex min-h-0 flex-1 flex-col" hidden={activeArea !== 'board'}>
       {state.banner ? (
         <div className={`banner banner-${state.banner.kind}`} role="status">

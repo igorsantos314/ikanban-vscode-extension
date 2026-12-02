@@ -1,0 +1,6 @@
+name: dart_flow_demo
+description: Standalone Dart sample for exercising iKanban Code Flow Explorer.
+publish_to: none
+version: 0.1.0
+environment:
+  sdk: '>=3.0.0 <4.0.0'

@@ -23,6 +23,9 @@ export function buildWebviewHtml(options: WebviewHtmlOptions): string {
     `script-src 'nonce-${options.nonce}'`,
     `font-src ${options.cspSource}`,
   ].join('; ');
+  const areaAttribute = options.area
+    ? ` data-area="${escapeAttribute(options.area)}"`
+    : '';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -33,7 +36,7 @@ export function buildWebviewHtml(options: WebviewHtmlOptions): string {
   <link rel="stylesheet" href="${escapeAttribute(options.styleUri)}" />
   <title>${escapeAttribute(options.title)}</title>
 </head>
-<body data-area="${escapeAttribute(options.area ?? 'board')}">
+<body${areaAttribute}>
   <div id="root"></div>
   <script nonce="${escapeAttribute(options.nonce)}" src="${escapeAttribute(options.scriptUri)}"></script>
 </body>

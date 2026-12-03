@@ -36,7 +36,8 @@
   "activationEvents": [
     "onWebviewPanel:ikanban.board",
     "onCommand:ikanban.exploreCodeFlow",
-    "onCommand:ikanban.openCodeFlowExplorer"
+    "onCommand:ikanban.openCodeFlowExplorer",
+    "onCommand:ikanban.showCodeFlowDiagnostics"
   ],
   "main": "./out/extension.js",
   "capabilities": {
@@ -69,6 +70,11 @@
       {
         "command": "ikanban.openCodeFlowExplorer",
         "title": "Open Code Flow Explorer",
+        "category": "iKanban"
+      },
+      {
+        "command": "ikanban.showCodeFlowDiagnostics",
+        "title": "Show Code Flow Diagnostics",
         "category": "iKanban"
       },
       {
@@ -115,7 +121,7 @@
       "editor/context": [
         {
           "command": "ikanban.exploreCodeFlow",
-          "when": "editorLangId == dart",
+          "when": "editorLangId == dart || editorLangId == typescript || editorLangId == typescriptreact || editorLangId == javascript || editorLangId == javascriptreact",
           "group": "navigation@9"
         }
       ]
@@ -135,6 +141,21 @@
             ".config.dart"
           ],
           "description": "File suffixes treated as generated Dart code by the Code Flow Explorer."
+        },
+        "ikanban.codeFlow.typescriptGeneratedSuffixes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".d.ts",
+            ".generated.ts",
+            ".gen.ts",
+            ".generated.tsx",
+            ".generated.js",
+            ".gen.js"
+          ],
+          "description": "File suffixes treated as generated or declaration TypeScript/JavaScript code by the Code Flow Explorer."
         }
       }
     }
@@ -151,6 +172,12 @@
     "lint": "eslint src vite.config.ts vitest.config.ts vitest.setup.ts",
     "test:unit": "vitest run",
     "test:integration": "npm run build && vscode-test",
+    "test:providers": "npm run test:integration",
+    "benchmark:codeflow": "npm run build:extension && node scripts/codeflow-benchmark.cjs",
+    "build:ui-tests": "tsc -p tsconfig.ui.json",
+    "test:ui": "npm run build && npm run build:ui-tests && extest setup-and-run --config extester.config.json",
+    "test:visual": "npm run test:ui",
+    "report:codeflow": "node scripts/codeflow-report.mjs",
     "test": "npm run test:unit && npm run test:integration",
     "check": "npm run check:types && npm run lint && npm run test:unit",
     "check:marketplace": "node scripts/check-marketplace.mjs",
@@ -193,7 +220,8 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.61.1",
     "vite": "^8.3.8",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.1",
+    "vscode-extension-tester": "^8.30.0"
   },
   "overrides": {
     "diff": "^8.0.4",

@@ -2,6 +2,7 @@ export interface LruCacheOptions {
   maxEntries: number;
   maxBytes?: number;
   sizeOf?: (value: unknown) => number;
+  onEvict?: (key: unknown, value: unknown) => void;
 }
 
 interface Entry {
@@ -54,6 +55,15 @@ export class LruCache<K = string, V = unknown> {
     this.totalBytes -= existing.bytes;
   }
 
+  deleteWhere(predicate: (key: K, value: V) => boolean): void {
+    for (const [key, entry] of [...this.entries]) {
+      if (predicate(key, entry.value as V)) {
+        this.entries.delete(key);
+        this.totalBytes -= entry.bytes;
+      }
+    }
+  }
+
   clear(): void {
     this.entries.clear();
     this.totalBytes = 0;
@@ -71,6 +81,7 @@ export class LruCache<K = string, V = unknown> {
       const entry = this.entries.get(oldest.value);
       this.entries.delete(oldest.value);
       this.totalBytes -= entry?.bytes ?? 0;
+      this.options.onEvict?.(oldest.value, entry?.value);
     }
   }
 }

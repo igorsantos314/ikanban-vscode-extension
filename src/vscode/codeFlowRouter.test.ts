@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CodeFlowRouter } from './codeFlowRouter';
 import type { CodeFlowService } from '../application/codeflow/codeFlowService';
+import { CodeFlowDiagnostics } from '../application/codeflow/diagnostics';
 
 function service(overrides: Partial<Record<keyof CodeFlowService, unknown>> = {}) {
   const base = {
@@ -22,6 +23,8 @@ function service(overrides: Partial<Record<keyof CodeFlowService, unknown>> = {}
     refreshFlow: vi.fn(() => ({ sessionId: 'flow-1', generation: 1 })),
     openInEditor: vi.fn(async () => undefined),
     disposeSession: vi.fn(),
+    renderCompleted: vi.fn(() => ({ recorded: true })),
+    diagnostics: new CodeFlowDiagnostics(),
     ...overrides,
   };
   return base as unknown as CodeFlowService;

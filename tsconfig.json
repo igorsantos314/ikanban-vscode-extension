@@ -31,6 +31,7 @@
   ],
   "exclude": [
     "src/webview",
+    "src/test/fixtures",
     "out",
     "dist",
     "node_modules"

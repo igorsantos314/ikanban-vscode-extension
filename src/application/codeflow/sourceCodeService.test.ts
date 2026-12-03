@@ -12,6 +12,7 @@ function node(overrides: Partial<CodeFlowNode> = {}): CodeFlowNode {
   return {
     id: 'node-1',
     sessionId: 'session-1',
+    workspaceId: 'workspace-1',
     name: 'register',
     qualifiedName: 'Payment.register',
     ownerName: 'Payment',
@@ -144,6 +145,91 @@ describe('SourceCodeService', () => {
 
     expect(source.text).toContain('\r\n');
     expect(source.text).toContain('ação');
+  });
+
+  it('revalidates a range when the document version changed', async () => {
+    const adapter = new FakeLanguageProviderAdapter();
+    adapter.documents.set(
+      'file:///workspace/lib/payment.dart',
+      textDocument(
+        'file:///workspace/lib/payment.dart',
+        ['// moved', 'Future<void> register() {', '  return;', '}'].join('\n'),
+        2,
+      ),
+    );
+    adapter.documentSymbolsResults = [
+      symbol({
+        name: 'register',
+        qualifiedName: 'Payment.register',
+        range: range(1, 0, 3, 1),
+        selectionRange: range(1, 15, 1, 23),
+      }),
+    ];
+    const service = new SourceCodeService(adapter);
+
+    const source = await service.load(
+      node({
+        range: range(0, 0, 2, 1),
+        selectionRange: range(0, 15, 0, 23),
+        documentVersion: 1,
+      }),
+    );
+
+    expect(source.documentVersion).toBe(2);
+    expect(source.resolvedRange?.startLine).toBe(1);
+    expect(source.text).toContain('Future<void> register()');
+  });
+
+  it('does not use a call-site range as the callee source', async () => {
+    const adapter = new FakeLanguageProviderAdapter();
+    adapter.documents.set(
+      'file:///workspace/lib/payment.dart',
+      textDocument(
+        'file:///workspace/lib/payment.dart',
+        ['Future<void> register() {', '  await repo.save();', '}'].join('\n'),
+      ),
+    );
+    adapter.documentSymbolsResults = [
+      symbol({
+        name: 'register',
+        qualifiedName: 'Payment.register',
+        range: range(0, 0, 2, 1),
+        selectionRange: range(0, 15, 0, 23),
+      }),
+    ];
+    const service = new SourceCodeService(adapter);
+
+    const source = await service.load(
+      node({
+        range: range(1, 8, 1, 18),
+        selectionRange: range(0, 15, 0, 23),
+      }),
+    );
+
+    expect(source.resolvedRange?.startLine).toBe(0);
+    expect(source.startLine).toBe(1);
+    expect(source.text).toContain('Future<void> register()');
+    expect(source.text).toContain('await repo.save();');
+    expect(source.text.trimEnd().endsWith('}')).toBe(true);
+  });
+
+  it('records the requested and resolved ranges', async () => {
+    const adapter = new FakeLanguageProviderAdapter();
+    adapter.documents.set(
+      'file:///workspace/lib/payment.dart',
+      textDocument(
+        'file:///workspace/lib/payment.dart',
+        ['Future<void> register() {', '  await repo.save();', '}'].join('\n'),
+      ),
+    );
+    const service = new SourceCodeService(adapter);
+    const requested = range(0, 0, 2, 1);
+
+    const source = await service.load(node({ range: requested }));
+
+    expect(source.requestedRange).toEqual(requested);
+    expect(source.resolvedRange).toEqual(requested);
+    expect(source.documentVersion).toBe(1);
   });
 
   it('validates ranges consistently', () => {

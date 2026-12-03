@@ -1,0 +1,19 @@
+{
+  "folders": [
+    {
+      "name": "flutter-app",
+      "path": "workspace/dart-flow"
+    },
+    {
+      "name": "react-app",
+      "path": "workspace/react-ts"
+    },
+    {
+      "name": "fastify-app",
+      "path": "workspace/ts-fastify"
+    }
+  ],
+  "settings": {
+    "window.title": "Code Flow Multi-Root Fixture"
+  }
+}

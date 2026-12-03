@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Added the Code Flow reading workspace: three resizable panes, complete Source Reader, interactive call sites, Dependencies view, pinned Reading Mode, Focus Mode, graph navigation controls, breadcrumbs and responsive layout.
+- Added the Code Flow project explorer: workspace selection, lazy directory tree, exclusions, file search, document symbols, source preview, recent entry points and explicit symbol actions.
+- Added path containment validation, directory caching, file-search limits and symbol/reference/caller limits to the project explorer.
+- Added incoming-call and reference provider operations for Dart and TypeScript/JavaScript.
+- Added TypeScript, TSX, JavaScript and JSX support to Code Flow Explorer through a shared language-provider registry and VS Code's built-in language features. Language is detected from the document `languageId`, with extension fallback.
+- Added explicit provider outcomes (success, empty, partial, unsupported, unavailable, ambiguous, error, timeout, stale) so empty results are no longer confused with unsupported capabilities.
+- Added language-aware classification, generated-file settings, source highlighting and per-language cache invalidation.
+- Added `ts-fastify`, `react-ts` and `js-modules` fixtures with hand-authored expectations and real Extension Host coverage for controller → use case → repository → data source, React handlers, CommonJS calls, JavaScript arrow functions and intentionally unresolved dynamic calls.
 - `npm run release` (and `npm run build:release`) now publishes the packaged VSIX to `web/downloads/`, writes a `.sha256` checksum, updates `web/release.json` and injects a direct download link plus SHA256 integrity block into the landing page installation section.
 - The landing page now documents the OpenSpec Explorer, the six default columns and direct VSIX download with checksum verification.
 - Added the OpenSpec Explorer: a read-only, semantic view of `openspec/` with capability and requirement trees, scenario reading blocks, active and archived change dashboards, delta comparisons, task progress and Structured, Document and Focus modes.

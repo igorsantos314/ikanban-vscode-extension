@@ -4,6 +4,7 @@ import {
   type CodeFlowState,
   filterVisible,
   visibleChildren,
+  visibleOccurrenceRows,
 } from './state';
 
 interface Row {
@@ -37,7 +38,12 @@ export function FlowTree({
   const windowRows = rows.slice(start, start + WINDOW_SIZE);
 
   if (rows.length === 0) {
-    return <p className="cf-empty">No nodes match the current filters.</p>;
+    return (
+      <p className="cf-empty">
+        No nodes match the current filters. Loaded nodes are retained; adjust
+        Filters to reveal them.
+      </p>
+    );
   }
 
   return (
@@ -95,6 +101,13 @@ function TreeRow({
   const canLoadMore = totalChildren > children.length;
   const canExpand = !occurrence.circular && !occurrence.childrenLoaded;
   const canCollapse = occurrence.childrenLoaded && !occurrence.collapsed;
+  const hiddenChildren = Object.values(state.occurrences).filter((entry) => {
+    if (entry.parentOccurrenceId !== occurrence.id) {
+      return false;
+    }
+    const childNode = state.nodes[entry.nodeId];
+    return childNode ? !filterVisible(state, childNode) : false;
+  }).length;
 
   return (
     <div
@@ -157,6 +170,7 @@ function TreeRow({
         </span>
         <span className="cf-tree-meta">
           {node.callCount !== undefined ? <span>{node.callCount} calls</span> : null}
+          {hiddenChildren > 0 ? <span className="cf-badge">{hiddenChildren} hidden</span> : null}
           {occurrence.circular ? <span className="cf-badge">cycle</span> : null}
           {node.expansion === 'stale' ? <span className="cf-badge">stale</span> : null}
           {node.expansion === 'error' ? <span className="cf-badge cf-badge-error">error</span> : null}
@@ -190,36 +204,7 @@ function TreeRow({
 }
 
 export function flatten(state: CodeFlowState): Row[] {
-  if (!state.rootOccurrenceId) {
-    return [];
-  }
-  const rows: Row[] = [];
-  const stack: Array<{ occurrence: CodeFlowOccurrence; depth: number }> = [];
-  const root = state.occurrences[state.rootOccurrenceId];
-  if (root) {
-    stack.push({ occurrence: root, depth: 0 });
-  }
-  while (stack.length > 0) {
-    const current = stack.pop()!;
-    const node = state.nodes[current.occurrence.nodeId];
-    if (!node) {
-      continue;
-    }
-    if (!filterVisible(state, node) && current.occurrence.id !== state.rootOccurrenceId) {
-      continue;
-    }
-    rows.push({ occurrence: current.occurrence, node, depth: current.depth });
-    if (current.occurrence.collapsed) {
-      continue;
-    }
-    const children = visibleChildren(state, current.occurrence.id).sort((left, right) =>
-      left.id.localeCompare(right.id),
-    );
-    for (let index = children.length - 1; index >= 0; index -= 1) {
-      stack.push({ occurrence: children[index]!, depth: current.depth + 1 });
-    }
-  }
-  return rows;
+  return visibleOccurrenceRows(state);
 }
 
 function kindIcon(node: CodeFlowNode): string {

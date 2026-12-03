@@ -64,7 +64,8 @@ function setup() {
       ].join('\n'),
     ),
   );
-  return { adapter, router: new CodeFlowRouter(new CodeFlowService(adapter, 'Workspace')) };
+  const service = new CodeFlowService(adapter, 'Workspace');
+  return { adapter, service, router: new CodeFlowRouter(service) };
 }
 
 describe('Code Flow end-to-end host chain', () => {
@@ -130,6 +131,52 @@ describe('Code Flow end-to-end host chain', () => {
       payload: { sessionId: started.sessionId, occurrenceId: child.id },
     });
     expect(afterDispose.ok).toBe(false);
+  });
+
+  it('correlates a request from the webview message through the provider to the rendered patch', async () => {
+    const { service, router } = setup();
+    const start = await router.handleRequest({
+      type: 'codeflow/startFlow',
+      requestId: 'trace-start',
+      payload: {
+        uri: 'file:///workspace/lib/payment.dart',
+        position: { line: 1, character: 15 },
+      },
+    });
+    const started = (start as { data: CodeFlowStartResult }).data;
+    const child = started.occurrences.find((occurrence) => occurrence.depth === 1)!;
+    await router.handleRequest({
+      type: 'codeflow/expandNode',
+      requestId: 'trace-expand',
+      payload: { sessionId: started.sessionId, occurrenceId: child.id },
+    });
+    await router.handleRequest({
+      type: 'codeflow/getSourceCode',
+      requestId: 'trace-source',
+      payload: { sessionId: started.sessionId, nodeId: started.rootNodeId },
+    });
+    await router.handleRequest({
+      type: 'codeflow/renderCompleted',
+      requestId: 'trace-render',
+      payload: {
+        sessionId: started.sessionId,
+        generation: started.generation,
+        traceId: 'trace-expand',
+        visibleOccurrenceCount: started.occurrences.length,
+      },
+    });
+
+    const events = service.diagnostics.snapshot().events;
+    const traceIds = new Set(events.map((event) => event.traceId).filter(Boolean));
+    expect(traceIds.has('trace-start')).toBe(true);
+    expect(traceIds.has('trace-expand')).toBe(true);
+    expect(traceIds.has('trace-source')).toBe(true);
+    expect(events.some((event) => event.type === 'request.started')).toBe(true);
+    expect(events.some((event) => event.type === 'request.completed')).toBe(true);
+    expect(events.some((event) => event.type === 'session.created')).toBe(true);
+    expect(events.some((event) => event.type === 'calls.received')).toBe(true);
+    expect(events.some((event) => event.type === 'source.resolved')).toBe(true);
+    expect(events.some((event) => event.type === 'webview.render.completed')).toBe(true);
   });
 
   it('rejects invalid messages without touching the provider', async () => {

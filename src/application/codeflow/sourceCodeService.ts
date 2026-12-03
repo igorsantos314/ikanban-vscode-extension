@@ -1,5 +1,6 @@
 import { CODE_FLOW_MAX_SOURCE_BYTES, type CodeFlowNode, type CodeFlowRange, type CodeFlowSource } from '../../shared/codeflow';
 import type { LanguageProviderAdapter, ProviderDocument, ProviderSymbol } from './ports';
+import { unwrapProviderOutcome } from './providerOutcome';
 
 export type SourceAdapter = Pick<LanguageProviderAdapter, 'getDocument' | 'documentSymbols'>;
 
@@ -14,35 +15,52 @@ export class SourceCodeService {
     try {
       document = await this.adapter.getDocument(node.uri);
     } catch {
-      return unavailable(node, 'The document could not be opened.');
+      return unavailable(node, 'The document could not be opened.', undefined);
     }
 
-    let range = isRangeValid(node.range, document) ? node.range : undefined;
+    const staleVersion =
+      node.documentVersion !== undefined && node.documentVersion !== document.version;
+    let range =
+      !staleVersion && isUsableDeclarationRange(node) && isRangeValid(node.range, document)
+        ? node.range
+        : undefined;
     if (!range) {
       let candidates: ProviderSymbol[] = [];
       try {
-        candidates = await this.adapter.documentSymbols(node.uri);
+        candidates = unwrapProviderOutcome(
+          await this.adapter.documentSymbols(node.uri),
+          'document symbols',
+        ).value;
       } catch {
         candidates = [];
       }
       if (knownSymbol) {
         candidates = [knownSymbol, ...candidates];
       }
-      const found = candidates.find((candidate) => matchesNode(candidate, node));
-      if (found && isRangeValid(found.range, document)) {
+      const found = candidates.find(
+        (candidate) =>
+          matchesNode(candidate, node) &&
+          isUsableDeclarationRange({ ...node, range: candidate.range, selectionRange: candidate.selectionRange }) &&
+          isRangeValid(candidate.range, document),
+      );
+      if (found) {
         range = found.range;
       }
     }
 
     if (!range) {
-      return unavailable(node, 'The complete source range is stale or could not be resolved safely.');
+      return unavailable(
+        node,
+        'The complete source range is stale or could not be resolved safely.',
+        document,
+      );
     }
 
     let text: string;
     try {
       text = document.getText(range);
     } catch {
-      return unavailable(node, 'The source range could not be read from the document.');
+      return unavailable(node, 'The source range could not be read from the document.', document);
     }
 
     const bytes = new TextEncoder().encode(text).length;
@@ -52,7 +70,10 @@ export class SourceCodeService {
         text: '',
         startLine: range.startLine + 1,
         endLine: range.endLine + 1,
-        language: 'dart',
+        language: node.language,
+        documentVersion: document.version,
+        requestedRange: node.range,
+        resolvedRange: range,
         tooLarge: true,
         unavailable: `This symbol is too large to render inline (${bytes} bytes). Use Open in Editor.`,
       };
@@ -63,9 +84,28 @@ export class SourceCodeService {
       text,
       startLine: range.startLine + 1,
       endLine: range.endLine + 1,
-      language: 'dart',
+      language: node.language,
+      documentVersion: document.version,
+      requestedRange: node.range,
+      resolvedRange: range,
     };
   }
+}
+
+function isUsableDeclarationRange(
+  node: Pick<CodeFlowNode, 'range' | 'selectionRange'>,
+): boolean {
+  return containsRange(node.range, node.selectionRange);
+}
+
+function containsRange(outer: CodeFlowRange, inner: CodeFlowRange): boolean {
+  const afterStart =
+    inner.startLine > outer.startLine ||
+    (inner.startLine === outer.startLine && inner.startCharacter >= outer.startCharacter);
+  const beforeEnd =
+    inner.endLine < outer.endLine ||
+    (inner.endLine === outer.endLine && inner.endCharacter <= outer.endCharacter);
+  return afterStart && beforeEnd;
 }
 
 export function isRangeValid(range: CodeFlowRange, document: Pick<ProviderDocument, 'lineCount'>): boolean {
@@ -97,13 +137,19 @@ function matchesNode(symbol: ProviderSymbol, node: CodeFlowNode): boolean {
   );
 }
 
-function unavailable(node: CodeFlowNode, message: string): CodeFlowSource {
+function unavailable(
+  node: CodeFlowNode,
+  message: string,
+  document?: Pick<ProviderDocument, 'version'>,
+): CodeFlowSource {
   return {
     nodeId: node.id,
     text: '',
     startLine: node.range.startLine + 1,
     endLine: node.range.endLine + 1,
-    language: 'dart',
+    language: node.language,
+    requestedRange: node.range,
+    ...(document ? { documentVersion: document.version } : {}),
     unavailable: message,
   };
 }

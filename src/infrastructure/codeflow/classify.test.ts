@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { classifyDartUri, isReadableCodeFlowUri } from './classify';
+import {
+  classifyCodeFlowUri,
+  classifyDartUri,
+  isReadableCodeFlowUri,
+  languageIdFromPath,
+  supportedLanguageId,
+} from './classify';
 
 describe('Dart URI classification', () => {
   it('treats files under a workspace root as workspace code', () => {
@@ -53,5 +59,93 @@ describe('Dart URI classification', () => {
     expect(isReadableCodeFlowUri('untitled:Untitled-1')).toBe(true);
     expect(isReadableCodeFlowUri('https://example.com/a.dart')).toBe(false);
     expect(isReadableCodeFlowUri('vscode-remote://ssh-remote+host/workspace/a.dart')).toBe(true);
+  });
+});
+
+describe('TypeScript and JavaScript classification', () => {
+  it('treats workspace TypeScript as workspace code and node_modules as external', () => {
+    expect(
+      classifyCodeFlowUri(
+        'file:///workspace/app/src/payment.ts',
+        ['/workspace/app'],
+        'typescript',
+      ),
+    ).toEqual({ external: false, sdk: false, generated: false });
+    expect(
+      classifyCodeFlowUri(
+        'file:///workspace/app/node_modules/fastify/index.js',
+        ['/workspace/app'],
+        'javascript',
+      ).external,
+    ).toBe(true);
+  });
+
+  it('classifies TypeScript library files as SDK code', () => {
+    expect(
+      classifyCodeFlowUri(
+        'file:///opt/vscode/extensions/typescript-language-features/node_modules/typescript/lib/lib.es2022.d.ts',
+        ['/workspace/app'],
+        'typescript',
+      ).sdk,
+    ).toBe(true);
+  });
+
+  it('classifies generated and declaration files by language', () => {
+    expect(
+      classifyCodeFlowUri(
+        'file:///workspace/app/src/generated/client.generated.ts',
+        ['/workspace/app'],
+        'typescript',
+      ).generated,
+    ).toBe(true);
+    expect(
+      classifyCodeFlowUri(
+        'file:///workspace/app/src/types/global.d.ts',
+        ['/workspace/app'],
+        'typescript',
+      ).generated,
+    ).toBe(true);
+    expect(
+      classifyCodeFlowUri(
+        'file:///workspace/app/src/client.gen.js',
+        ['/workspace/app'],
+        'javascript',
+      ).generated,
+    ).toBe(true);
+  });
+
+  it('supports custom generated suffixes for TypeScript and JavaScript', () => {
+    expect(
+      classifyCodeFlowUri(
+        'file:///workspace/app/src/client.custom.ts',
+        ['/workspace/app'],
+        'typescript',
+        { typescriptGeneratedSuffixes: ['.custom.ts'] },
+      ).generated,
+    ).toBe(true);
+  });
+
+  it('maps extension fallbacks and supported language IDs', () => {
+    expect(languageIdFromPath('/workspace/src/a.ts')).toBe('typescript');
+    expect(languageIdFromPath('/workspace/src/a.mts')).toBe('typescript');
+    expect(languageIdFromPath('/workspace/src/a.cts')).toBe('typescript');
+    expect(languageIdFromPath('/workspace/src/a.tsx')).toBe('typescriptreact');
+    expect(languageIdFromPath('/workspace/src/a.js')).toBe('javascript');
+    expect(languageIdFromPath('/workspace/src/a.mjs')).toBe('javascript');
+    expect(languageIdFromPath('/workspace/src/a.cjs')).toBe('javascript');
+    expect(languageIdFromPath('/workspace/src/a.jsx')).toBe('javascriptreact');
+    expect(languageIdFromPath('/workspace/src/a.md')).toBeUndefined();
+    expect(supportedLanguageId('typescriptreact')).toBe('typescriptreact');
+    expect(supportedLanguageId('python')).toBeUndefined();
+  });
+
+  it('does not treat every file outside the first root as external', () => {
+    expect(
+      classifyCodeFlowUri(
+        'file:///workspace/other-package/src/a.ts',
+        ['/workspace/app', '/workspace/other-package'],
+        'typescript',
+      ).external,
+    ).toBe(false);
   });
 });

@@ -333,6 +333,15 @@ const codeFlowPosition = z
   })
   .strict();
 
+const codeFlowRange = z
+  .object({
+    startLine: z.number().int().nonnegative(),
+    startCharacter: z.number().int().nonnegative(),
+    endLine: z.number().int().nonnegative(),
+    endCharacter: z.number().int().nonnegative(),
+  })
+  .strict();
+
 const codeFlowStart = z.object({
   type: z.literal('codeflow/startFlow'),
   requestId: z.string().min(1),
@@ -340,6 +349,7 @@ const codeFlowStart = z.object({
     .object({
       uri: z.string().min(1),
       position: codeFlowPosition,
+      workspaceId: z.string().min(1).optional(),
     })
     .strict(),
 });
@@ -390,6 +400,7 @@ const codeFlowSource = z.object({
     .object({
       sessionId: z.string().min(1),
       nodeId: z.string().min(1),
+      refresh: z.boolean().optional(),
     })
     .strict(),
 });
@@ -462,6 +473,166 @@ const codeFlowDispose = z.object({
   payload: z.object({ sessionId: z.string().min(1) }).strict(),
 });
 
+const codeFlowSymbolLocation = z
+  .object({
+    workspaceId: z.string().min(1),
+    uri: z.string().min(1),
+    relativePath: z.string(),
+    name: z.string().min(1),
+    qualifiedName: z.string().min(1),
+    ownerName: z.string().optional(),
+    kind: z.string().min(1),
+    language: z.string().optional(),
+    range: codeFlowRange,
+    selectionRange: codeFlowRange,
+  })
+  .strict();
+
+const codeFlowBindManualRelation = z.object({
+  type: z.literal('codeflow/bindManualRelation'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      from: codeFlowSymbolLocation,
+      to: codeFlowSymbolLocation,
+    })
+    .strict(),
+});
+
+const codeFlowListManualRelations = z.object({
+  type: z.literal('codeflow/listManualRelations'),
+  requestId: z.string().min(1),
+  payload: emptyPayload,
+});
+
+const codeFlowRemoveManualRelation = z.object({
+  type: z.literal('codeflow/removeManualRelation'),
+  requestId: z.string().min(1),
+  payload: z.object({ id: z.string().min(1) }).strict(),
+});
+
+const codeFlowOpenLocation = z.object({
+  type: z.literal('codeflow/openLocation'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      uri: z.string().min(1),
+      range: codeFlowRange,
+    })
+    .strict(),
+});
+
+const codeFlowListWorkspaces = z.object({
+  type: z.literal('codeflow/listWorkspaces'),
+  requestId: z.string().min(1),
+  payload: emptyPayload,
+});
+
+const codeFlowListDirectory = z.object({
+  type: z.literal('codeflow/listDirectory'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      workspaceId: z.string().min(1),
+      relativePath: z.string(),
+    })
+    .strict(),
+});
+
+const codeFlowRefreshDirectory = z.object({
+  type: z.literal('codeflow/refreshDirectory'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      workspaceId: z.string().min(1),
+      relativePath: z.string(),
+    })
+    .strict(),
+});
+
+const codeFlowSearchFiles = z.object({
+  type: z.literal('codeflow/searchFiles'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      workspaceId: z.string().min(1),
+      query: z.string(),
+    })
+    .strict(),
+});
+
+const codeFlowDocumentSymbols = z.object({
+  type: z.literal('codeflow/getDocumentSymbols'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      workspaceId: z.string().min(1).optional(),
+      uri: z.string().min(1),
+    })
+    .strict(),
+});
+
+const codeFlowSourcePreview = z.object({
+  type: z.literal('codeflow/getSourcePreview'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      workspaceId: z.string().min(1).optional(),
+      uri: z.string().min(1),
+      range: codeFlowRange,
+      selectionRange: codeFlowRange,
+    })
+    .strict(),
+});
+
+const codeFlowFindCallers = z.object({
+  type: z.literal('codeflow/findCallers'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      sessionId: z.string().min(1),
+      nodeId: z.string().min(1),
+    })
+    .strict(),
+});
+
+const codeFlowFindCallersAt = z.object({
+  type: z.literal('codeflow/findCallersAt'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      workspaceId: z.string().min(1).optional(),
+      uri: z.string().min(1),
+      position: codeFlowPosition,
+    })
+    .strict(),
+});
+
+const codeFlowFindReferences = z.object({
+  type: z.literal('codeflow/findReferences'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      workspaceId: z.string().min(1).optional(),
+      uri: z.string().min(1),
+      position: codeFlowPosition,
+    })
+    .strict(),
+});
+
+const codeFlowRenderCompleted = z.object({
+  type: z.literal('codeflow/renderCompleted'),
+  requestId: z.string().min(1),
+  payload: z
+    .object({
+      sessionId: z.string().min(1),
+      generation: z.number().int().nonnegative(),
+      traceId: z.string().min(1),
+      visibleOccurrenceCount: z.number().int().nonnegative(),
+    })
+    .strict(),
+});
+
 export const protocolRequestSchema = z.discriminatedUnion('type', [
   boardLoad,
   boardInitialize,
@@ -501,6 +672,20 @@ export const protocolRequestSchema = z.discriminatedUnion('type', [
   codeFlowRefreshFlow,
   codeFlowOpenInEditor,
   codeFlowDispose,
+  codeFlowRenderCompleted,
+  codeFlowBindManualRelation,
+  codeFlowListManualRelations,
+  codeFlowRemoveManualRelation,
+  codeFlowOpenLocation,
+  codeFlowListWorkspaces,
+  codeFlowListDirectory,
+  codeFlowRefreshDirectory,
+  codeFlowSearchFiles,
+  codeFlowDocumentSymbols,
+  codeFlowSourcePreview,
+  codeFlowFindCallers,
+  codeFlowFindCallersAt,
+  codeFlowFindReferences,
 ]);
 
 export type ProtocolRequest = z.infer<typeof protocolRequestSchema>;

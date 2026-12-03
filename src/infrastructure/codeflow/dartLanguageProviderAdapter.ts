@@ -1,10 +1,22 @@
-import type { CodeFlowPosition, CodeFlowRange, CodeFlowSymbolKind } from '../../shared/codeflow';
+import type {
+  CodeFlowLanguage,
+  CodeFlowPosition,
+  CodeFlowRange,
+  CodeFlowSymbolKind,
+} from '../../shared/codeflow';
 import type {
   LanguageProviderAdapter,
   ProviderCall,
   ProviderDocument,
+  ProviderReference,
   ProviderSymbol,
 } from '../../application/codeflow/ports';
+import {
+  providerArrayOutcome,
+  providerUnavailable,
+  type ProviderOutcome,
+} from '../../application/codeflow/providerOutcome';
+import { CodeFlowUnresolvedError } from '../../domain/errors';
 
 export interface RawCallHierarchyItem {
   name: string;
@@ -18,6 +30,11 @@ export interface RawCallHierarchyItem {
 
 export interface RawOutgoingCall {
   to: RawCallHierarchyItem;
+  fromRanges: CodeFlowRange[];
+}
+
+export interface RawIncomingCall {
+  from: RawCallHierarchyItem;
   fromRanges: CodeFlowRange[];
 }
 
@@ -43,7 +60,9 @@ export interface DartProviderApi {
   isDartExtensionAvailable(): boolean;
   prepareCallHierarchy(uri: string, position: CodeFlowPosition): Promise<RawCallHierarchyItem[]>;
   provideOutgoingCalls(item: unknown): Promise<RawOutgoingCall[]>;
+  provideIncomingCalls(item: unknown): Promise<RawIncomingCall[]>;
   executeImplementationProvider(uri: string, position: CodeFlowPosition): Promise<RawSymbol[]>;
+  executeReferenceProvider(uri: string, position: CodeFlowPosition): Promise<RawSymbol[]>;
   executeDocumentSymbolProvider(uri: string): Promise<RawSymbol[]>;
   executeWorkspaceSymbolProvider(query: string): Promise<RawSymbol[]>;
   openTextDocument(uri: string): Promise<RawDocument>;
@@ -54,19 +73,64 @@ export interface DartProviderApi {
 }
 
 export class DartLanguageProviderAdapter implements LanguageProviderAdapter {
+  private diagnostics:
+    | {
+        record(event: {
+          type: 'hierarchy.prepared' | 'symbols.received';
+          resultCount?: number;
+          operation?: string;
+          message?: string;
+        }): void;
+      }
+    | undefined;
+
   constructor(private readonly api: DartProviderApi) {}
+
+  attachDiagnostics(diagnostics: NonNullable<DartLanguageProviderAdapter['diagnostics']>): void {
+    this.diagnostics = diagnostics;
+  }
+
+  supportsLanguage(language: CodeFlowLanguage): boolean {
+    return language === 'dart';
+  }
+
+  async languageForUri(uri: string): Promise<CodeFlowLanguage | undefined> {
+    return (await this.api.isDartDocument(uri)) ? 'dart' : undefined;
+  }
+
+  async isSupportedDocument(uri: string): Promise<boolean> {
+    return this.api.isDartDocument(uri);
+  }
 
   async isAvailable(): Promise<boolean> {
     return this.api.isDartExtensionAvailable();
   }
 
-  async prepare(uri: string, position: CodeFlowPosition): Promise<ProviderSymbol[]> {
+  async prepare(
+    uri: string,
+    position: CodeFlowPosition,
+  ): Promise<ProviderOutcome<ProviderSymbol[]>> {
+    if (!this.api.isDartExtensionAvailable()) {
+      return providerUnavailable(
+        'The Dart extension is unavailable. Install it to explore Dart files.',
+      );
+    }
     const items = await this.api.prepareCallHierarchy(uri, position);
-    return (items ?? []).map((item) => this.mapItem(item));
+    this.diagnostics?.record({
+      type: 'hierarchy.prepared',
+      operation: 'prepare',
+      resultCount: items.length,
+    });
+    return providerArrayOutcome((items ?? []).map((item) => this.mapItem(item)));
   }
 
-  async outgoingCalls(symbol: ProviderSymbol): Promise<ProviderCall[]> {
-    const item = symbol.handle ?? this.toItem(symbol);
+  async outgoingCalls(symbol: ProviderSymbol): Promise<ProviderOutcome<ProviderCall[]>> {
+    const item = symbol.handle ?? (await this.resolveHandle(symbol));
+    if (!item) {
+      throw new CodeFlowUnresolvedError(
+        'The Dart provider could not prepare a call hierarchy for this symbol. Its source is still available.',
+      );
+    }
     const calls = await this.api.provideOutgoingCalls(item);
     const merged = new Map<string, ProviderCall>();
     for (const call of calls ?? []) {
@@ -79,30 +143,105 @@ export class DartLanguageProviderAdapter implements LanguageProviderAdapter {
         merged.set(key, { symbol: target, callSites: [...call.fromRanges] });
       }
     }
-    return [...merged.values()];
+    return providerArrayOutcome([...merged.values()]);
   }
 
-  async implementations(uri: string, position: CodeFlowPosition): Promise<ProviderSymbol[]> {
+  async incomingCalls(symbol: ProviderSymbol): Promise<ProviderOutcome<ProviderCall[]>> {
+    const item = symbol.handle ?? (await this.resolveHandle(symbol));
+    if (!item) {
+      throw new CodeFlowUnresolvedError(
+        'The Dart provider could not prepare incoming calls for this symbol.',
+      );
+    }
+    const calls = await this.api.provideIncomingCalls(item);
+    const merged = new Map<string, ProviderCall>();
+    for (const call of calls ?? []) {
+      const caller = this.mapItem(call.from);
+      const key = symbolKeyOf(caller);
+      const existing = merged.get(key);
+      if (existing) {
+        existing.callSites.push(...call.fromRanges);
+      } else {
+        merged.set(key, { symbol: caller, callSites: [...call.fromRanges] });
+      }
+    }
+    return providerArrayOutcome([...merged.values()]);
+  }
+
+  async references(
+    uri: string,
+    position: CodeFlowPosition,
+  ): Promise<ProviderOutcome<ProviderReference[]>> {
+    const results = await this.api.executeReferenceProvider(uri, position);
+    return providerArrayOutcome(
+      (results ?? []).map((result) => ({
+        uri: result.uri,
+        range: result.range,
+        selectionRange: result.selectionRange,
+        language: 'dart' as const,
+      })),
+    );
+  }
+
+  async implementations(
+    uri: string,
+    position: CodeFlowPosition,
+  ): Promise<ProviderOutcome<ProviderSymbol[]>> {
+    if (!this.api.isDartExtensionAvailable()) {
+      return providerUnavailable(
+        'The Dart extension is unavailable. Install it to resolve Dart implementations.',
+      );
+    }
     const results = await this.api.executeImplementationProvider(uri, position);
-    return (results ?? []).map((item) => this.mapSymbol(item));
+    const documentSymbols = new Map<string, RawSymbol[]>();
+    const implementations: ProviderSymbol[] = [];
+    for (const result of results ?? []) {
+      const prepared = await this.prepareAt(result.uri, result.selectionRange);
+      if (prepared) {
+        implementations.push(this.mapItem(prepared));
+        continue;
+      }
+      let symbols = documentSymbols.get(result.uri);
+      if (!symbols) {
+        try {
+          symbols = await this.api.executeDocumentSymbolProvider(result.uri);
+        } catch {
+          symbols = [];
+        }
+        documentSymbols.set(result.uri, symbols);
+      }
+      const declaration = findInnermostSymbol(symbols, result.range) ?? findNamedSymbol(symbols, result.name);
+      implementations.push(
+        declaration
+          ? this.mapSymbol(declaration)
+          : { ...this.mapSymbol(result), locationOnly: true },
+      );
+    }
+    return providerArrayOutcome(implementations);
   }
 
-  async documentSymbols(uri: string): Promise<ProviderSymbol[]> {
+  async documentSymbols(uri: string): Promise<ProviderOutcome<ProviderSymbol[]>> {
     const results = await this.api.executeDocumentSymbolProvider(uri);
-    return (results ?? []).map((item) => this.mapSymbol(item));
+    this.diagnostics?.record({
+      type: 'symbols.received',
+      operation: 'documentSymbols',
+      resultCount: results.length,
+    });
+    return providerArrayOutcome((results ?? []).map((item) => this.mapSymbol(item)));
   }
 
-  async workspaceSymbols(query: string): Promise<ProviderSymbol[]> {
+  async workspaceSymbols(query: string): Promise<ProviderOutcome<ProviderSymbol[]>> {
     const results = await this.api.executeWorkspaceSymbolProvider(query);
-    return (results ?? []).map((item) => this.mapSymbol(item));
+    this.diagnostics?.record({
+      type: 'symbols.received',
+      operation: 'workspaceSymbols',
+      resultCount: results.length,
+    });
+    return providerArrayOutcome((results ?? []).map((item) => this.mapSymbol(item)));
   }
 
   getDocument(uri: string): Promise<ProviderDocument> {
     return this.api.openTextDocument(uri);
-  }
-
-  isDartDocument(uri: string): Promise<boolean> {
-    return this.api.isDartDocument(uri);
   }
 
   openInEditor(uri: string, range: CodeFlowRange): Promise<void> {
@@ -120,12 +259,13 @@ export class DartLanguageProviderAdapter implements LanguageProviderAdapter {
       qualifiedName: item.detail ? `${item.detail}.${item.name}` : item.name,
       ...(item.detail ? { ownerName: item.detail } : {}),
       kind: mapSymbolKind(item.kind, item.detail),
+      language: 'dart',
       uri: item.uri,
       relativePath: this.api.relativePath(item.uri),
       range: item.range,
       selectionRange: item.selectionRange,
       ...(item.detail ? { detail: item.detail } : {}),
-      ...(item.detail && /abstract/i.test(item.detail) ? { abstract: true } : {}),
+      ...(item.detail && isAbstractDetail(item.detail) ? { abstract: true } : {}),
       ...classification,
       handle: item.handle ?? item,
     };
@@ -144,25 +284,35 @@ export class DartLanguageProviderAdapter implements LanguageProviderAdapter {
         ? { ownerName: item.containerName ?? item.detail }
         : {}),
       kind: mapSymbolKind(item.kind, item.detail),
+      language: 'dart',
       uri: item.uri,
       relativePath: this.api.relativePath(item.uri),
       range: item.range,
       selectionRange: item.selectionRange,
       ...(item.detail ? { detail: item.detail } : {}),
-      ...(item.detail && /abstract/i.test(item.detail) ? { abstract: true } : {}),
+      ...(item.detail && isAbstractDetail(item.detail) ? { abstract: true } : {}),
       ...classification,
     };
   }
 
-  private toItem(symbol: ProviderSymbol): RawCallHierarchyItem {
-    return {
-      name: symbol.name,
-      kind: rawSymbolKind(symbol.kind),
-      ...(symbol.ownerName ? { detail: symbol.ownerName } : {}),
-      uri: symbol.uri,
-      range: symbol.range,
-      selectionRange: symbol.selectionRange,
-    };
+  private async resolveHandle(symbol: ProviderSymbol): Promise<unknown | undefined> {
+    const prepared = await this.prepareAt(symbol.uri, symbol.selectionRange);
+    return prepared?.handle ?? prepared;
+  }
+
+  private async prepareAt(
+    uri: string,
+    position: CodeFlowRange | CodeFlowPosition,
+  ): Promise<RawCallHierarchyItem | undefined> {
+    const target = 'startLine' in position
+      ? { line: position.startLine, character: position.startCharacter }
+      : position;
+    try {
+      const items = await this.api.prepareCallHierarchy(uri, target);
+      return items?.[0];
+    } catch {
+      return undefined;
+    }
   }
 }
 
@@ -171,7 +321,7 @@ export function mapSymbolKind(kind: number, detail?: string): CodeFlowSymbolKind
     case 11:
       return 'function';
     case 5:
-      return detail && /abstract/i.test(detail) ? 'abstractMethod' : 'method';
+      return detail && isAbstractDetail(detail) ? 'abstractMethod' : 'method';
     case 8:
       return 'constructor';
     case 10:
@@ -183,8 +333,45 @@ export function mapSymbolKind(kind: number, detail?: string): CodeFlowSymbolKind
     case 7:
       return 'field';
     default:
-      return /abstract/i.test(detail ?? '') ? 'abstractMethod' : 'unknown';
+      return detail && isAbstractDetail(detail) ? 'abstractMethod' : 'unknown';
   }
+}
+
+function isAbstractDetail(detail: string): boolean {
+  return /^\s*abstract\b/i.test(detail.trim());
+}
+
+function findInnermostSymbol(
+  symbols: readonly RawSymbol[],
+  range: CodeFlowRange,
+): RawSymbol | undefined {
+  let best: RawSymbol | undefined;
+  for (const symbol of symbols) {
+    if (!rangeContains(symbol.range, range)) {
+      continue;
+    }
+    if (!best || rangeContains(best.range, symbol.range)) {
+      best = symbol;
+    }
+  }
+  return best;
+}
+
+function findNamedSymbol(
+  symbols: readonly RawSymbol[],
+  name: string,
+): RawSymbol | undefined {
+  return symbols.find((symbol) => symbol.name === name);
+}
+
+function rangeContains(outer: CodeFlowRange, inner: CodeFlowRange): boolean {
+  const afterStart =
+    inner.startLine > outer.startLine ||
+    (inner.startLine === outer.startLine && inner.startCharacter >= outer.startCharacter);
+  const beforeEnd =
+    inner.endLine < outer.endLine ||
+    (inner.endLine === outer.endLine && inner.endCharacter <= outer.endCharacter);
+  return afterStart && beforeEnd;
 }
 
 export function rawSymbolKind(kind: CodeFlowSymbolKind): number {

@@ -10,6 +10,7 @@ export function node(id: string, overrides: Partial<CodeFlowNode> = {}): CodeFlo
   return {
     id,
     sessionId: 'flow-1',
+    workspaceId: 'workspace-1',
     name: id,
     qualifiedName: `Owner.${id}`,
     ownerName: 'Owner',
@@ -42,6 +43,7 @@ export function occurrence(
     parentOccurrenceId,
     edgeId: parentOccurrenceId ? `edge-${id}` : null,
     depth,
+    order: depth,
     circular: false,
     collapsed: false,
     childrenLoaded: true,
@@ -71,6 +73,7 @@ export function edge(
 export function startResult(): CodeFlowStartResult {
   return {
     sessionId: 'flow-1',
+    workspaceId: 'workspace-1',
     workspaceName: 'Workspace',
     generation: 1,
     rootNodeId: 'root',
@@ -85,7 +88,7 @@ export function startResult(): CodeFlowStartResult {
     ],
     occurrences: [
       occurrence('occ-root', 'root', null, 0),
-      occurrence('occ-child', 'child', 'occ-root', 1),
+      occurrence('occ-child', 'child', 'occ-root', 1, { edgeId: 'edge-child' }),
     ],
     edges: [edge('edge-child', 'root', 'child', { callSites: [{ startLine: 2, startCharacter: 4, endLine: 2, endCharacter: 20 }] })],
     filters: { workspace: true, external: false, sdk: false, generated: false },

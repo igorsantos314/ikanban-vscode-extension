@@ -34,7 +34,7 @@ When Code Flow Explorer opens, it SHALL list the currently available authorized 
 
 The project tree SHALL list a directory only when the user explicitly expands it. It SHALL allow expanding and collapsing directories, refreshing an individual directory, highlighting the selected file, and preserving expanded state during the session. It SHALL display file and folder icons and language information when relevant.
 
-It SHALL hide by default `.git`, `node_modules`, `.dart_tool`, `build`, `dist`, `coverage`, package caches and generated dependency directories, and SHALL respect applicable workspace `files.exclude` and `search.exclude` settings. It SHALL NOT recursively follow symbolic links or create filesystem exploration cycles. It SHALL NOT recursively read the whole project when the explorer opens.
+It SHALL hide by default `.git`, `node_modules`, `.dart_tool`, `build`, `dist`, `coverage`, package caches and generated dependency directories, and SHALL respect applicable workspace `files.exclude` and `search.exclude` settings. It SHALL NOT recursively follow symbolic links or create filesystem exploration cycles. When the public filesystem API exposes a symbolic link, the tree SHALL show it as a non-expandable link; when the public API omits a symbolic-link entry, the tree SHALL NOT follow it and SHALL record the provider limitation. A direct request for a symbolic-link path SHALL be rejected. It SHALL NOT recursively read the whole project when the explorer opens.
 
 #### Scenario: Expand one directory
 
@@ -48,8 +48,13 @@ It SHALL hide by default `.git`, `node_modules`, `.dart_tool`, `build`, `dist`, 
 
 #### Scenario: Symbolic link
 
-- **WHEN** a directory entry is a symbolic link
+- **WHEN** a directory entry is exposed by the public filesystem API as a symbolic link
 - **THEN** the tree shows it as a non-expandable link and does not follow it
+
+#### Scenario: Provider omits a symbolic link
+
+- **WHEN** the public filesystem API omits a symbolic-link entry
+- **THEN** the tree does not follow it, a direct request for that path is rejected and the provider limitation is recorded
 
 #### Scenario: Preserve expansion
 

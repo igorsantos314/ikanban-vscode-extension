@@ -18,6 +18,7 @@ import type {
   DartProviderApi,
   RawCallHierarchyItem,
   RawDocument,
+  RawIncomingCall,
   RawOutgoingCall,
   RawSymbol,
 } from '../infrastructure/codeflow/dartLanguageProviderAdapter';
@@ -53,6 +54,29 @@ export class VscodeDartProviderApi implements DartProviderApi {
       to: toRawItem(call.to),
       fromRanges: call.fromRanges.map(toRange),
     }));
+  }
+
+  async provideIncomingCalls(item: unknown): Promise<RawIncomingCall[]> {
+    const calls = await commands.executeCommand<Array<{ from: CallHierarchyItem; fromRanges: Range[] }>>(
+      'vscode.provideIncomingCalls',
+      item as CallHierarchyItem,
+    );
+    return (calls ?? []).map((call) => ({
+      from: toRawItem(call.from),
+      fromRanges: call.fromRanges.map(toRange),
+    }));
+  }
+
+  async executeReferenceProvider(
+    uri: string,
+    position: CodeFlowPosition,
+  ): Promise<RawSymbol[]> {
+    const results = await commands.executeCommand<Array<Location | LocationLink>>(
+      'vscode.executeReferenceProvider',
+      Uri.parse(uri),
+      new Position(position.line, position.character),
+    );
+    return (results ?? []).map((location) => locationToSymbol(location));
   }
 
   async executeImplementationProvider(

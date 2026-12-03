@@ -1,3 +1,4 @@
+import { workspace } from 'vscode';
 import type { UriLike } from '../application/ports';
 import type { WorkspaceFolderLike } from './workspaceResolver';
 import { BoardService } from '../application/boardService';
@@ -12,7 +13,7 @@ import { YamlBoardRepository } from '../infrastructure/repositories/yamlBoardRep
 import { YamlTaskRepository } from '../infrastructure/repositories/yamlTaskRepository';
 import { SystemClock, UuidGenerator } from '../infrastructure/system';
 import type { CodeFlowService } from '../application/codeflow/codeFlowService';
-import { createCodeFlowService } from './codeFlowSession';
+import { CodeFlowWorkspaceRegistry } from './codeFlowWorkspaceRegistry';
 
 export interface BoardSession {
   rootUri: UriLike;
@@ -21,6 +22,7 @@ export interface BoardSession {
   service: BoardService;
   openspec: OpenSpecService;
   codeFlow: CodeFlowService;
+  codeFlowWorkspaces: CodeFlowWorkspaceRegistry;
 }
 
 export function createBoardSession(folder: WorkspaceFolderLike): BoardSession {
@@ -44,12 +46,22 @@ export function createBoardSession(folder: WorkspaceFolderLike): BoardSession {
     reviewStore,
     clock: new SystemClock(),
   });
+  const folders: WorkspaceFolderLike[] =
+    workspace.workspaceFolders?.map((entry) => ({
+      name: entry.name,
+      uri: entry.uri,
+    })) ?? [folder];
+  const codeFlowWorkspaces = new CodeFlowWorkspaceRegistry(
+    folders,
+    folder.uri.toString(),
+  );
   return {
     rootUri: folder.uri,
     rootName: folder.name,
     store,
     service,
     openspec,
-    codeFlow: createCodeFlowService(folder),
+    codeFlow: codeFlowWorkspaces.defaultService,
+    codeFlowWorkspaces,
   };
 }

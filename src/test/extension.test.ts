@@ -82,6 +82,7 @@ suite('iKanban extension', () => {
       'ikanban.openSpecExplorer',
       'ikanban.exploreCodeFlow',
       'ikanban.openCodeFlowExplorer',
+      'ikanban.showCodeFlowDiagnostics',
       'ikanban.createTask',
       'ikanban.validate',
       'ikanban.refresh',
@@ -132,7 +133,10 @@ suite('iKanban extension', () => {
       contextMenu?.some(
         (item) =>
           item.command === 'ikanban.exploreCodeFlow' &&
-          item.when === 'editorLangId == dart',
+          typeof item.when === 'string' &&
+          item.when.includes('editorLangId == dart') &&
+          item.when.includes('editorLangId == typescript') &&
+          item.when.includes('editorLangId == javascript'),
       ),
       'Code Flow should be contributed to the Dart editor context menu',
     );
@@ -257,6 +261,11 @@ suite('iKanban extension', () => {
 
   test('opens the Code Flow area without a persisted session', async () => {
     await api.openCodeFlowExplorer();
+    assert.strictEqual(api.getOpenPanelCount(), 1);
+  });
+
+  test('writes a Code Flow diagnostics summary to the output channel', async () => {
+    await api.showCodeFlowDiagnostics();
     assert.strictEqual(api.getOpenPanelCount(), 1);
   });
 

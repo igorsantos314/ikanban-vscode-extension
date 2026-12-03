@@ -1,6 +1,12 @@
 import { RelativePattern, Uri, workspace, type Disposable } from 'vscode';
 import type { UriLike } from '../application/ports';
+import {
+  languageIdFromPath,
+  supportedLanguageId,
+} from '../infrastructure/codeflow/classify';
 import { Debouncer } from './debounce';
+
+const CODE_FLOW_WATCH_GLOB = '**/*.{dart,ts,mts,cts,tsx,js,mjs,cjs,jsx}';
 
 export class CodeFlowWatcher {
   private readonly disposables: Disposable[] = [];
@@ -20,28 +26,28 @@ export class CodeFlowWatcher {
     this.debouncer = new Debouncer(250, () => this.fire());
     this.disposables.push(
       workspace.onDidChangeTextDocument((event) => {
-        if (event.document.languageId === 'dart') {
+        if (supportedLanguageId(event.document.languageId)) {
           collect(event.document.uri);
         }
       }),
       workspace.onDidSaveTextDocument((document) => {
-        if (document.languageId === 'dart') {
+        if (supportedLanguageId(document.languageId)) {
           collect(document.uri);
         }
       }),
       workspace.onDidRenameFiles((event) => {
         for (const file of event.files) {
-          if (file.oldUri.fsPath.endsWith('.dart')) {
+          if (languageIdFromPath(file.oldUri.fsPath)) {
             collect(file.oldUri);
           }
-          if (file.newUri.fsPath.endsWith('.dart')) {
+          if (languageIdFromPath(file.newUri.fsPath)) {
             collect(file.newUri);
           }
         }
       }),
       workspace.onDidDeleteFiles((event) => {
         for (const uri of event.files) {
-          if (uri.fsPath.endsWith('.dart')) {
+          if (languageIdFromPath(uri.fsPath)) {
             collect(uri);
           }
         }
@@ -50,20 +56,29 @@ export class CodeFlowWatcher {
         void this.invalidateAll();
       }),
       workspace.onDidChangeConfiguration((event) => {
-        if (event.affectsConfiguration('dart')) {
+        if (
+          event.affectsConfiguration('dart') ||
+          event.affectsConfiguration('typescript') ||
+          event.affectsConfiguration('javascript') ||
+          event.affectsConfiguration('ikanban.codeFlow')
+        ) {
           void this.invalidateAll();
         }
       }),
     );
-    const fileWatcher = workspace.createFileSystemWatcher(
-      new RelativePattern(rootUri as Uri, '**/*.dart'),
-    );
-    this.disposables.push(
-      fileWatcher,
-      fileWatcher.onDidChange(collect),
-      fileWatcher.onDidCreate(collect),
-      fileWatcher.onDidDelete(collect),
-    );
+    const roots =
+      workspace.workspaceFolders?.map((folder) => folder.uri) ?? [rootUri as Uri];
+    for (const root of roots) {
+      const fileWatcher = workspace.createFileSystemWatcher(
+        new RelativePattern(root, CODE_FLOW_WATCH_GLOB),
+      );
+      this.disposables.push(
+        fileWatcher,
+        fileWatcher.onDidChange(collect),
+        fileWatcher.onDidCreate(collect),
+        fileWatcher.onDidDelete(collect),
+      );
+    }
   }
 
   dispose(): void {

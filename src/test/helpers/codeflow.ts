@@ -7,8 +7,13 @@ import type {
   LanguageProviderAdapter,
   ProviderCall,
   ProviderDocument,
+  ProviderReference,
   ProviderSymbol,
 } from '../../application/codeflow/ports';
+import {
+  providerArrayOutcome,
+  type ProviderOutcome,
+} from '../../application/codeflow/providerOutcome';
 
 export function range(
   startLine: number,
@@ -29,6 +34,7 @@ export function symbol(
     qualifiedName: overrides.qualifiedName ?? `PaymentCubit.${name}`,
     ownerName: overrides.ownerName ?? 'PaymentCubit',
     kind: (overrides.kind ?? 'method') as CodeFlowSymbolKind,
+    language: overrides.language ?? 'dart',
     uri,
     relativePath: overrides.relativePath ?? 'lib/payment.dart',
     range: overrides.range ?? range(10),
@@ -51,12 +57,13 @@ export function textDocument(
     '  }',
     '}',
   ].join('\n'),
+  version = 1,
 ): ProviderDocument {
   const lines = text.split('\n');
   return {
     uri,
     languageId: 'dart',
-    version: 1,
+    version,
     lineCount: lines.length,
     getText: (target?: CodeFlowRange) => {
       if (!target) {
@@ -79,6 +86,8 @@ export class FakeLanguageProviderAdapter implements LanguageProviderAdapter {
   documentSymbolsResults: ProviderSymbol[] = [];
   implementationResults: ProviderSymbol[] = [];
   workspaceSymbolResults: ProviderSymbol[] = [];
+  incomingResults: ProviderCall[] = [];
+  referenceResults: ProviderReference[] = [];
   outgoing = new Map<string, ProviderCall[]>();
   documents = new Map<string, ProviderDocument>();
   prepareError: Error | undefined;
@@ -92,42 +101,80 @@ export class FakeLanguageProviderAdapter implements LanguageProviderAdapter {
     this.documents.set('file:///workspace/lib/payment.dart', textDocument());
   }
 
+  supportsLanguage(): boolean {
+    return true;
+  }
+
+  async languageForUri(uri: string): Promise<'dart' | undefined> {
+    return uri.endsWith('.dart') ? 'dart' : undefined;
+  }
+
+  async isSupportedDocument(uri: string): Promise<boolean> {
+    return uri.endsWith('.dart');
+  }
+
   async isAvailable(): Promise<boolean> {
     return this.available;
   }
 
-  async prepare(uri: string, position: CodeFlowPosition): Promise<ProviderSymbol[]> {
+  async prepare(
+    uri: string,
+    position: CodeFlowPosition,
+  ): Promise<ProviderOutcome<ProviderSymbol[]>> {
     this.calls.push(`prepare:${uri}:${position.line}:${position.character}`);
     if (this.prepareError) {
       throw this.prepareError;
     }
-    return this.prepareResults;
+    return providerArrayOutcome(this.prepareResults);
   }
 
-  async outgoingCalls(symbolValue: ProviderSymbol): Promise<ProviderCall[]> {
+  async outgoingCalls(
+    symbolValue: ProviderSymbol,
+  ): Promise<ProviderOutcome<ProviderCall[]>> {
     this.calls.push(`outgoing:${symbolValue.name}`);
     if (this.outgoingError) {
       throw this.outgoingError;
     }
-    return this.outgoing.get(keyOf(symbolValue)) ?? [];
+    return providerArrayOutcome(this.outgoing.get(keyOf(symbolValue)) ?? []);
   }
 
-  async implementations(uri: string, position: CodeFlowPosition): Promise<ProviderSymbol[]> {
+  async incomingCalls(
+    symbolValue: ProviderSymbol,
+  ): Promise<ProviderOutcome<ProviderCall[]>> {
+    this.calls.push(`incoming:${symbolValue.name}`);
+    if (this.outgoingError) {
+      throw this.outgoingError;
+    }
+    return providerArrayOutcome(this.incomingResults);
+  }
+
+  async references(
+    uri: string,
+    position: CodeFlowPosition,
+  ): Promise<ProviderOutcome<ProviderReference[]>> {
+    this.calls.push(`references:${uri}:${position.line}`);
+    return providerArrayOutcome(this.referenceResults);
+  }
+
+  async implementations(
+    uri: string,
+    position: CodeFlowPosition,
+  ): Promise<ProviderOutcome<ProviderSymbol[]>> {
     this.calls.push(`implementations:${uri}:${position.line}`);
     if (this.implementationError) {
       throw this.implementationError;
     }
-    return this.implementationResults;
+    return providerArrayOutcome(this.implementationResults);
   }
 
-  async documentSymbols(uri: string): Promise<ProviderSymbol[]> {
+  async documentSymbols(uri: string): Promise<ProviderOutcome<ProviderSymbol[]>> {
     this.calls.push(`documentSymbols:${uri}`);
-    return this.documentSymbolsResults;
+    return providerArrayOutcome(this.documentSymbolsResults);
   }
 
-  async workspaceSymbols(query: string): Promise<ProviderSymbol[]> {
+  async workspaceSymbols(query: string): Promise<ProviderOutcome<ProviderSymbol[]>> {
     this.calls.push(`search:${query}`);
-    return this.workspaceSymbolResults;
+    return providerArrayOutcome(this.workspaceSymbolResults);
   }
 
   async getDocument(uri: string): Promise<ProviderDocument> {
@@ -137,10 +184,6 @@ export class FakeLanguageProviderAdapter implements LanguageProviderAdapter {
       throw new Error(`No document: ${uri}`);
     }
     return document;
-  }
-
-  async isDartDocument(uri: string): Promise<boolean> {
-    return uri.endsWith('.dart');
   }
 
   async openInEditor(uri: string, target: CodeFlowRange): Promise<void> {

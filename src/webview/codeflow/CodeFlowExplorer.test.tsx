@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardClientLike } from '../api/boardClient';
 import type {
   CodeFlowPatch,
@@ -47,6 +47,9 @@ function fakeClient(handler?: (type: ProtocolRequestType, payload: unknown) => u
     if (type === 'codeflow/disposeSession') {
       return { disposed: true };
     }
+    if (type === 'codeflow/renderCompleted') {
+      return { recorded: true };
+    }
     throw new Error(`Unhandled ${type}`);
   });
   const subscribe = vi.fn((next: (message: WebviewPushMessage) => void) => {
@@ -79,6 +82,10 @@ function searchResult() {
 }
 
 describe('CodeFlowExplorer', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
   it('does not render or search while inactive', () => {
     const fake = fakeClient();
     const { container } = render(<CodeFlowExplorer client={fake.client} active={false} />);
@@ -86,11 +93,16 @@ describe('CodeFlowExplorer', () => {
     expect(fake.request).not.toHaveBeenCalled();
   });
 
-  it('opens in a search-first state without an automatic workspace query', () => {
-    const fake = fakeClient();
+  it('opens with workspace discovery but without automatic symbol or file analysis', () => {
+    const fake = fakeClient((type) => {
+      if (type === 'codeflow/listWorkspaces') {
+        return { workspaces: [] };
+      }
+      return undefined;
+    });
     render(<CodeFlowExplorer client={fake.client} active />);
     expect(screen.getByRole('heading', { name: 'Start a flow' })).toBeInTheDocument();
-    expect(fake.request).not.toHaveBeenCalled();
+    expect(fake.calls.map((call) => call.type)).toEqual(['codeflow/listWorkspaces']);
   });
 
   it('searches with debounce and starts a flow from a result', async () => {
@@ -101,7 +113,7 @@ describe('CodeFlowExplorer', () => {
       return undefined;
     });
     render(<CodeFlowExplorer client={fake.client} active />);
-    fireEvent.change(screen.getByLabelText('Dart symbol'), { target: { value: 'register' } });
+    fireEvent.change(screen.getByLabelText('Symbol'), { target: { value: 'register' } });
     await waitFor(() => expect(fake.calls.some((call) => call.type === 'codeflow/searchSymbols')).toBe(true), {
       timeout: 1200,
     });
@@ -263,15 +275,16 @@ describe('CodeFlowExplorer', () => {
       });
     });
     const pane = document.querySelector('.cf-explore-pane') as HTMLElement;
-    expect(pane.style.width).toBe('45%');
-    fireEvent.keyDown(screen.getByRole('separator', { name: 'Resize Code Flow panes' }), {
-      key: 'ArrowLeft',
-    });
-    expect(pane.style.width).toBe('41%');
-    fireEvent.click(screen.getByRole('button', { name: 'Hide exploration' }));
-    expect(screen.getByRole('button', { name: 'Show exploration' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Show exploration' }));
-    expect(screen.queryByRole('button', { name: 'Show exploration' })).not.toBeInTheDocument();
+    expect(pane.style.width).toBe('33%');
+    fireEvent.keyDown(
+      screen.getByRole('separator', { name: 'Resize flow and source panes' }),
+      { key: 'ArrowLeft' },
+    );
+    expect(pane.style.width).toBe('31%');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide flow' }));
+    expect(screen.getByRole('button', { name: 'Show flow' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show flow' }));
+    expect(screen.queryByRole('button', { name: 'Show flow' })).not.toBeInTheDocument();
   });
 
   it('refreshes the flow and resets with New Flow', async () => {
@@ -301,6 +314,213 @@ describe('CodeFlowExplorer', () => {
     expect(fake.calls.some((call) => call.type === 'codeflow/disposeSession')).toBe(true);
   });
 
+  it('browses a workspace, previews a symbol and starts a flow without losing the project panel', async () => {
+    const fake = fakeClient((type, payload) => {
+      if (type === 'codeflow/listWorkspaces') {
+        return { workspaces: [{ id: 'ws-a', name: 'Project A', uri: 'file:///a' }] };
+      }
+      if (type === 'codeflow/listDirectory') {
+        const relativePath = (payload as { relativePath: string }).relativePath;
+        return {
+          workspaceId: 'ws-a',
+          relativePath,
+          entries:
+            relativePath === 'src'
+              ? [
+                  {
+                    name: 'payment.ts',
+                    relativePath: 'src/payment.ts',
+                    uri: 'file:///a/src/payment.ts',
+                    type: 'file',
+                    language: 'typescript',
+                  },
+                ]
+              : [
+                  {
+                    name: 'src',
+                    relativePath: 'src',
+                    uri: 'file:///a/src',
+                    type: 'directory',
+                  },
+                ],
+        };
+      }
+      if (type === 'codeflow/getDocumentSymbols') {
+        return {
+          uri: 'file:///a/src/payment.ts',
+          relativePath: 'src/payment.ts',
+          language: 'typescript',
+          symbols: [
+            {
+              id: 'payment',
+              uri: 'file:///a/src/payment.ts',
+              relativePath: 'src/payment.ts',
+              name: 'registerPayment',
+              qualifiedName: 'PaymentController.registerPayment',
+              ownerName: 'PaymentController',
+              kind: 'method',
+              language: 'typescript',
+              range: { startLine: 1, startCharacter: 0, endLine: 4, endCharacter: 1 },
+              selectionRange: {
+                startLine: 1,
+                startCharacter: 2,
+                endLine: 1,
+                endCharacter: 17,
+              },
+              depth: 0,
+              callHierarchy: 'unknown',
+            },
+          ],
+        };
+      }
+      if (type === 'codeflow/getSourcePreview') {
+        return {
+          nodeId: 'preview',
+          text: 'async registerPayment() {}',
+          startLine: 2,
+          endLine: 2,
+          language: 'typescript',
+        };
+      }
+      if (type === 'codeflow/findCallersAt') {
+        return { callers: [] };
+      }
+      return undefined;
+    });
+    render(<CodeFlowExplorer client={fake.client} active />);
+    await waitFor(() =>
+      expect(fake.calls.some((call) => call.type === 'codeflow/listDirectory')).toBe(true),
+    );
+    fireEvent.click(await screen.findByText('src'));
+    await waitFor(() =>
+      expect(
+        fake.calls.filter((call) => call.type === 'codeflow/listDirectory').length,
+      ).toBeGreaterThanOrEqual(2),
+    );
+    fireEvent.click(await screen.findByText('payment.ts'));
+    await waitFor(() =>
+      expect(fake.calls.some((call) => call.type === 'codeflow/getDocumentSymbols')).toBe(
+        true,
+      ),
+    );
+    fireEvent.click(await screen.findByText('registerPayment'));
+    await waitFor(() =>
+      expect(fake.calls.some((call) => call.type === 'codeflow/getSourcePreview')).toBe(
+        true,
+      ),
+    );
+    expect(screen.getByLabelText('Preview source code')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Explore Calls' }));
+    await waitFor(() =>
+      expect(fake.calls.some((call) => call.type === 'codeflow/startFlow')).toBe(true),
+    );
+    const start = fake.calls.find((call) => call.type === 'codeflow/startFlow');
+    expect((start?.payload as { workspaceId?: string }).workspaceId).toBe('ws-a');
+    expect(screen.getByText('Files')).toBeInTheDocument();
+  });
+
+  it('switches Reading and Focus modes without issuing provider requests', () => {
+    const fake = fakeClient();
+    render(<CodeFlowExplorer client={fake.client} active />);
+    act(() => {
+      fake.push({
+        type: 'codeflow/updated',
+        version: 1,
+        patch: {
+          sessionId: 'flow-1',
+          generation: 1,
+          addedNodes: startResult().nodes,
+          addedOccurrences: startResult().occurrences,
+          addedEdges: startResult().edges,
+          rootOccurrenceId: 'occ-root',
+          selectedOccurrenceId: 'occ-root',
+          filters: startResult().filters,
+          status: { kind: 'ready' },
+        },
+      });
+    });
+    const before = fake.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Reading' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Focus' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Focus' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reading' }));
+    expect(fake.calls.length).toBe(before);
+  });
+
+  it('maximizes the reader in Focus Mode and restores the layout on exit', () => {
+    const fake = fakeClient();
+    render(<CodeFlowExplorer client={fake.client} active />);
+    act(() => {
+      fake.push({
+        type: 'codeflow/updated',
+        version: 1,
+        patch: {
+          sessionId: 'flow-1',
+          generation: 1,
+          addedNodes: startResult().nodes,
+          addedOccurrences: startResult().occurrences,
+          addedEdges: startResult().edges,
+          rootOccurrenceId: 'occ-root',
+          selectedOccurrenceId: 'occ-root',
+          filters: startResult().filters,
+          status: { kind: 'ready' },
+        },
+      });
+    });
+    expect(document.querySelector('.cf-project-pane')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Focus' }));
+    expect(document.querySelector('.cf-project-pane')).toBeNull();
+    expect(screen.queryByLabelText('Code flow exploration')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Selected path')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Focus' }));
+    expect(document.querySelector('.cf-project-pane')).not.toBeNull();
+    expect(screen.getByLabelText('Code flow exploration')).toBeInTheDocument();
+  });
+
+  it('pins the selected function and reads it in Reading Mode', async () => {
+    const fake = fakeClient((type, payload) => {
+      if (type === 'codeflow/getSourceCode') {
+        return {
+          nodeId: (payload as { nodeId: string }).nodeId,
+          text: 'Future<void> registerPayment() async {}',
+          startLine: 1,
+          endLine: 1,
+          language: 'dart',
+        };
+      }
+      return undefined;
+    });
+    render(<CodeFlowExplorer client={fake.client} active />);
+    act(() => {
+      fake.push({
+        type: 'codeflow/updated',
+        version: 1,
+        patch: {
+          sessionId: 'flow-1',
+          generation: 1,
+          addedNodes: startResult().nodes,
+          addedOccurrences: startResult().occurrences,
+          addedEdges: startResult().edges,
+          rootOccurrenceId: 'occ-root',
+          selectedOccurrenceId: 'occ-root',
+          filters: startResult().filters,
+          status: { kind: 'ready' },
+        },
+      });
+    });
+    await waitFor(() =>
+      expect(fake.calls.some((call) => call.type === 'codeflow/getSourceCode')).toBe(
+        true,
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Pin Function' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reading' }));
+    expect(screen.getByRole('heading', { name: 'Reading Mode' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByLabelText('Pinned source code')).toBeInTheDocument(),
+    );
+  });
+
   it('shows the dedicated Dart-unavailable state from availability pushes', () => {
     const fake = fakeClient();
     render(<CodeFlowExplorer client={fake.client} active />);
@@ -312,7 +532,7 @@ describe('CodeFlowExplorer', () => {
         version: 1,
       });
     });
-    expect(screen.getByRole('heading', { name: 'Dart analysis unavailable' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Language analysis unavailable' })).toBeInTheDocument();
     expect(screen.getByText('Install the Dart extension.')).toBeInTheDocument();
   });
 
@@ -324,7 +544,7 @@ describe('CodeFlowExplorer', () => {
       return undefined;
     });
     render(<CodeFlowExplorer client={fake.client} active />);
-    fireEvent.change(screen.getByLabelText('Dart symbol'), { target: { value: 'x' } });
+    fireEvent.change(screen.getByLabelText('Symbol'), { target: { value: 'x' } });
     await waitFor(
       () => expect(screen.getByText('Dart language analysis is not available.')).toBeInTheDocument(),
       { timeout: 1200 },

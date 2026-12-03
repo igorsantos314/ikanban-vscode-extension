@@ -1,6 +1,7 @@
 import {
   CODE_FLOW_LIMITS,
   DEFAULT_CODE_FLOW_FILTERS,
+  type CodeFlowLanguage,
   type CodeFlowLimits,
   type CodeFlowContext,
   type CodeFlowContextSymbol,
@@ -10,6 +11,7 @@ import {
   type CodeFlowNode,
   type CodeFlowOccurrence,
   type CodeFlowPatch,
+  type CodeFlowRange,
   type CodeFlowSearchResponse,
   type CodeFlowSessionView,
   type CodeFlowSource,
@@ -20,9 +22,13 @@ import {
   CodeFlowLimitError,
   CodeFlowStaleSessionError,
   CodeFlowSymbolNotFoundError,
+  CodeFlowTimeoutError,
+  CodeFlowUnresolvedError,
 } from '../../domain/errors';
 import type { LanguageProviderAdapter, ProviderCall, ProviderSymbol } from './ports';
+import { CodeFlowDiagnostics } from './diagnostics';
 import { LruCache } from './lruCache';
+import { unwrapProviderOutcome } from './providerOutcome';
 import { RequestScheduler } from './requestScheduler';
 import { SourceCodeService } from './sourceCodeService';
 
@@ -32,6 +38,7 @@ interface InternalNode extends CodeFlowNode {
 
 interface InternalSession {
   id: string;
+  workspaceId: string;
   workspaceName: string;
   generation: number;
   rootNodeId: string;
@@ -43,6 +50,7 @@ interface InternalSession {
   edges: Map<string, CodeFlowEdge>;
   filters: CodeFlowFilters;
   status: CodeFlowStatus;
+  languageGenerations: Map<CodeFlowLanguage, number>;
 }
 
 export interface FlowEngineOptions {
@@ -50,6 +58,7 @@ export interface FlowEngineOptions {
   idFactory?: (prefix: string) => string;
   scheduler?: RequestScheduler;
   source?: SourceCodeService;
+  diagnostics?: CodeFlowDiagnostics;
 }
 
 let fallbackCounter = 0;
@@ -68,6 +77,7 @@ export class FlowEngine {
   private readonly idFactory: (prefix: string) => string;
   private readonly scheduler: RequestScheduler;
   private readonly source: SourceCodeService;
+  readonly diagnostics: CodeFlowDiagnostics;
   private readonly outgoingCache: LruCache<string, ProviderCall[]>;
   private readonly implementationCache: LruCache<string, ProviderSymbol[]>;
   private readonly sourceCache: LruCache<string, CodeFlowSource>;
@@ -84,33 +94,43 @@ export class FlowEngine {
         timeoutMs: this.limits.queryTimeoutMs,
       });
     this.source = options.source ?? new SourceCodeService(adapter);
+    this.diagnostics = options.diagnostics ?? new CodeFlowDiagnostics();
     this.outgoingCache = new LruCache({
       maxEntries: this.limits.expansionCacheEntries,
       maxBytes: this.limits.cacheBudgetBytes / 2,
       sizeOf: (value) => estimateSize(value),
+      onEvict: (key) => this.recordCacheEviction('outgoing', key),
     });
     this.implementationCache = new LruCache({
       maxEntries: this.limits.expansionCacheEntries,
       maxBytes: this.limits.cacheBudgetBytes / 4,
       sizeOf: (value) => estimateSize(value),
+      onEvict: (key) => this.recordCacheEviction('implementations', key),
     });
     this.sourceCache = new LruCache({
       maxEntries: this.limits.sourceCacheEntries,
       maxBytes: this.limits.cacheBudgetBytes / 4,
       sizeOf: (value) => estimateSize(value),
+      onEvict: (key) => this.recordCacheEviction('source', key),
     });
   }
 
-  async start(symbol: ProviderSymbol, workspaceName: string): Promise<CodeFlowStartResult> {
+  async start(
+    symbol: ProviderSymbol,
+    workspaceName: string,
+    workspaceId = workspaceName,
+    traceId?: string,
+  ): Promise<CodeFlowStartResult> {
     for (const session of [...this.sessions.values()]) {
       this.disposeSession(session.id);
     }
     const sessionId = this.idFactory('flow');
     const generation = 1;
-    const root = this.createNode(sessionId, generation, symbol);
-    const rootOccurrence = this.createOccurrence(sessionId, root.id, null, null, 0);
+    const root = this.createNode(sessionId, workspaceId, generation, symbol);
+    const rootOccurrence = this.createOccurrence(sessionId, root.id, null, null, 0, 0);
     const session: InternalSession = {
       id: sessionId,
+      workspaceId,
       workspaceName,
       generation,
       rootNodeId: root.id,
@@ -122,15 +142,27 @@ export class FlowEngine {
       edges: new Map(),
       filters: { ...DEFAULT_CODE_FLOW_FILTERS },
       status: { kind: 'ready' },
+      languageGenerations: new Map([[root.language, 1]]),
     };
     this.sessions.set(sessionId, session);
     this.currentSessionId = sessionId;
-    await this.expand(sessionId, rootOccurrence.id);
+    this.diagnostics.record({
+      type: 'session.created',
+      ...(traceId ? { traceId } : {}),
+      sessionId,
+      generation,
+      operation: 'start',
+      symbolId: root.id,
+      language: root.language,
+    });
+    await this.expand(sessionId, rootOccurrence.id, traceId);
     const view = this.getSession(sessionId);
     return {
       sessionId,
+      workspaceId,
       workspaceName,
       generation: view.generation,
+      ...(traceId ? { traceId } : {}),
       rootNodeId: view.rootNodeId,
       rootOccurrenceId: view.rootOccurrenceId,
       nodes: view.nodes,
@@ -141,13 +173,17 @@ export class FlowEngine {
     };
   }
 
-  async expand(sessionId: string, occurrenceId: string): Promise<CodeFlowPatch> {
+  async expand(
+    sessionId: string,
+    occurrenceId: string,
+    traceId?: string,
+  ): Promise<CodeFlowPatch> {
     const key = `${sessionId}:${occurrenceId}`;
     const existing = this.expansions.get(key);
     if (existing) {
       return existing;
     }
-    const promise = this.expandInternal(sessionId, occurrenceId);
+    const promise = this.expandInternal(sessionId, occurrenceId, traceId);
     this.expansions.set(key, promise);
     void promise
       .catch(() => undefined)
@@ -155,54 +191,78 @@ export class FlowEngine {
     return promise;
   }
 
-  select(sessionId: string, occurrenceId: string): CodeFlowPatch {
+  select(sessionId: string, occurrenceId: string, traceId?: string): CodeFlowPatch {
     const session = this.requireSession(sessionId);
-    this.requireOccurrence(session, occurrenceId);
+    const occurrence = this.requireOccurrence(session, occurrenceId);
     session.selectedOccurrenceId = occurrenceId;
-    return this.patch(session, { selectedOccurrenceId: occurrenceId });
+    this.diagnostics.record({
+      type: 'node.selected',
+      ...(traceId ? { traceId } : {}),
+      sessionId,
+      generation: session.generation,
+      symbolId: occurrence.nodeId,
+      operation: 'select',
+    });
+    return this.patch(session, { selectedOccurrenceId: occurrenceId, ...(traceId ? { traceId } : {}) });
   }
 
-  collapse(sessionId: string, occurrenceId: string): CodeFlowPatch {
+  collapse(sessionId: string, occurrenceId: string, traceId?: string): CodeFlowPatch {
     const session = this.requireSession(sessionId);
     const occurrence = this.requireOccurrence(session, occurrenceId);
     occurrence.collapsed = true;
-    return this.patch(session, { updatedOccurrences: [occurrence] });
+    this.diagnostics.record({
+      type: 'node.collapsed',
+      ...(traceId ? { traceId } : {}),
+      sessionId,
+      generation: session.generation,
+      symbolId: occurrence.nodeId,
+      operation: 'collapse',
+    });
+    return this.patch(session, {
+      updatedOccurrences: [occurrence],
+      ...(traceId ? { traceId } : {}),
+    });
   }
 
-  discardBranch(sessionId: string, occurrenceId: string): CodeFlowPatch {
+  discardBranch(
+    sessionId: string,
+    occurrenceId: string,
+    traceId?: string,
+  ): CodeFlowPatch {
     const session = this.requireSession(sessionId);
     const occurrence = this.requireOccurrence(session, occurrenceId);
     if (occurrence.id === session.rootOccurrenceId) {
       throw new CodeFlowLimitError('the root branch cannot be discarded');
     }
+    const fallbackOccurrenceId = occurrence.parentOccurrenceId ?? session.rootOccurrenceId;
     const removedOccurrenceIds = this.removeSubtree(session, occurrence.id, true);
-    const referencedNodes = new Set(
-      [...session.occurrences.values()].map((entry) => entry.nodeId),
-    );
-    const removedNodeIds: string[] = [];
-    for (const [nodeId] of session.nodes) {
-      if (!referencedNodes.has(nodeId)) {
-        session.nodes.delete(nodeId);
-        removedNodeIds.push(nodeId);
-      }
+    const removed = new Set(removedOccurrenceIds);
+    const removedNodeIds = this.releaseUnreferencedNodes(session);
+    const removedEdgeIds = this.releaseUnreferencedEdges(session);
+    if (
+      session.selectedOccurrenceId &&
+      (!session.occurrences.has(session.selectedOccurrenceId) ||
+        removed.has(session.selectedOccurrenceId))
+    ) {
+      session.selectedOccurrenceId = session.occurrences.has(fallbackOccurrenceId)
+        ? fallbackOccurrenceId
+        : session.rootOccurrenceId;
     }
-    const referencedEdges = new Set(
-      [...session.occurrences.values()]
-        .map((entry) => entry.edgeId)
-        .filter((edgeId): edgeId is string => edgeId !== null),
-    );
-    const removedEdgeIds: string[] = [];
-    for (const [edgeId] of session.edges) {
-      if (!referencedEdges.has(edgeId)) {
-        session.edges.delete(edgeId);
-        removedEdgeIds.push(edgeId);
-      }
-    }
+    this.diagnostics.record({
+      type: 'branch.discarded',
+      ...(traceId ? { traceId } : {}),
+      sessionId,
+      generation: session.generation,
+      symbolId: occurrence.nodeId,
+      operation: 'discard',
+      resultCount: removedOccurrenceIds.length,
+    });
     return this.patch(session, {
       removedOccurrenceIds,
       removedNodeIds,
       removedEdgeIds,
       selectedOccurrenceId: session.selectedOccurrenceId,
+      ...(traceId ? { traceId } : {}),
     });
   }
 
@@ -212,15 +272,124 @@ export class FlowEngine {
     return this.patch(session, { filters: session.filters });
   }
 
-  async loadSource(sessionId: string, nodeId: string): Promise<CodeFlowSource> {
+  async findCallers(
+    sessionId: string,
+    nodeId: string,
+    traceId?: string,
+  ): Promise<{
+    callers: Array<{ node: CodeFlowNode; callSites: CodeFlowRange[] }>;
+    partial?: boolean;
+    message?: string;
+  }> {
     const session = this.requireSession(sessionId);
     const node = this.requireNode(session, nodeId);
-    const key = `source:${session.workspaceName}:${node.id}:${session.generation}`;
+    const started = Date.now();
+    this.diagnostics.record({
+      type: 'calls.requested',
+      ...(traceId ? { traceId } : {}),
+      sessionId,
+      generation: session.generation,
+      symbolId: node.id,
+      operation: 'incomingCalls',
+    });
+    const outcome = unwrapProviderOutcome(
+      await this.scheduler.run(`incoming:${sessionId}:${node.id}:${session.generation}`, () =>
+        this.adapter.incomingCalls(node.provider),
+      ),
+      'incoming calls',
+    );
+    const unique = new Map<string, { node: CodeFlowNode; callSites: CodeFlowRange[] }>();
+    for (const call of outcome.value) {
+      const key = symbolKey(call.symbol, session.workspaceId);
+      const existing = unique.get(key);
+      if (existing) {
+        existing.callSites.push(...call.callSites);
+      } else {
+        const caller =
+          session.nodes.get(key) ?? this.createNode(session.id, session.workspaceId, session.generation, call.symbol);
+        unique.set(key, {
+          node: this.nodeDto(caller),
+          callSites: [...call.callSites],
+        });
+      }
+    }
+    const callers = [...unique.values()].slice(0, this.limits.incomingCalls);
+    this.diagnostics.record({
+      type: 'calls.received',
+      ...(traceId ? { traceId } : {}),
+      sessionId,
+      generation: session.generation,
+      symbolId: node.id,
+      operation: 'incomingCalls',
+      durationMs: Date.now() - started,
+      resultCount: callers.length,
+    });
+    return {
+      callers,
+      ...(outcome.partial ? { partial: true } : {}),
+      ...(outcome.message ? { message: outcome.message } : {}),
+    };
+  }
+
+  async loadSource(
+    sessionId: string,
+    nodeId: string,
+    traceId?: string,
+    refresh = false,
+  ): Promise<CodeFlowSource> {
+    const session = this.requireSession(sessionId);
+    const node = this.requireNode(session, nodeId);
+    const key = this.cacheKey(session, node, 'source');
+    if (refresh) {
+      this.sourceCache.delete(key);
+    }
+    const started = Date.now();
     const cached = this.sourceCache.get(key);
+    this.diagnostics.record({
+      type: 'source.requested',
+      ...(traceId ? { traceId } : {}),
+      sessionId,
+      generation: session.generation,
+      symbolId: node.id,
+      operation: 'source',
+      cache: cached ? 'hit' : 'miss',
+    });
     if (cached) {
+      if (cached.documentVersion !== undefined) {
+        node.documentVersion = cached.documentVersion;
+      }
       return cached;
     }
     const source = await this.source.load(this.nodeDto(node), node.provider);
+    if (source.documentVersion !== undefined) {
+      node.documentVersion = source.documentVersion;
+    }
+    if (source.resolvedRange) {
+      node.range = source.resolvedRange;
+    }
+    if (source.unavailable) {
+      this.diagnostics.record({
+        type: 'source.range.invalid',
+        ...(traceId ? { traceId } : {}),
+        sessionId,
+        generation: session.generation,
+        symbolId: node.id,
+        operation: 'source',
+        message: source.unavailable,
+        errorCategory: 'source-unavailable',
+      });
+    } else {
+      this.diagnostics.record({
+        type: 'source.resolved',
+        ...(traceId ? { traceId } : {}),
+        sessionId,
+        generation: session.generation,
+        symbolId: node.id,
+        operation: 'source',
+        durationMs: Date.now() - started,
+        resultCount: source.text.length,
+      });
+    }
     this.sourceCache.set(key, source);
     return source;
   }
@@ -228,7 +397,10 @@ export class FlowEngine {
   async loadContext(sessionId: string, nodeId: string): Promise<CodeFlowContext> {
     const session = this.requireSession(sessionId);
     const node = this.requireNode(session, nodeId);
-    const symbols = await this.adapter.documentSymbols(node.uri);
+    const symbols = unwrapProviderOutcome(
+      await this.adapter.documentSymbols(node.uri),
+      'document symbols',
+    ).value;
     const owner =
       symbols.find(
         (candidate) =>
@@ -264,25 +436,39 @@ export class FlowEngine {
   async findImplementations(
     sessionId: string,
     nodeId: string,
+    traceId?: string,
   ): Promise<CodeFlowImplementationResponse> {
     const session = this.requireSession(sessionId);
     const node = this.requireNode(session, nodeId);
-    const key = `impl:${session.workspaceName}:${node.id}:${session.generation}`;
+    const key = this.cacheKey(session, node, 'impl');
     const cached = this.implementationCache.get(key);
+    this.diagnostics.record({
+      type: 'implementations.requested',
+      ...(traceId ? { traceId } : {}),
+      sessionId,
+      generation: session.generation,
+      symbolId: node.id,
+      operation: 'implementations',
+      cache: cached ? 'hit' : 'miss',
+    });
+    const started = Date.now();
     const symbols =
       cached ??
-      (await this.scheduler.run(`implementations:${key}`, () =>
-        this.adapter.implementations(node.uri, {
-          line: node.selectionRange.startLine,
-          character: node.selectionRange.startCharacter,
-        }),
-      ));
+      unwrapProviderOutcome(
+        await this.scheduler.run(`implementations:${key}`, () =>
+          this.adapter.implementations(node.uri, {
+            line: node.selectionRange.startLine,
+            character: node.selectionRange.startCharacter,
+          }),
+        ),
+        'implementations',
+      ).value;
     if (!cached) {
       this.implementationCache.set(key, symbols);
     }
     const unique = new Map<string, ProviderSymbol>();
     for (const symbol of symbols) {
-      unique.set(symbolKey(symbol), symbol);
+      unique.set(symbolKey(symbol, session.workspaceId), symbol);
     }
     const kept = [...unique.values()].slice(0, this.limits.uniqueNodes);
     const edges: CodeFlowEdge[] = [];
@@ -301,10 +487,25 @@ export class FlowEngine {
       }
       return { node: this.nodeDto(target) };
     });
+    this.diagnostics.record({
+      type: 'implementations.received',
+      ...(traceId ? { traceId } : {}),
+      sessionId,
+      generation: session.generation,
+      symbolId: node.id,
+      operation: 'implementations',
+      durationMs: Date.now() - started,
+      resultCount: candidates.length,
+    });
     return { candidates, edges };
   }
 
-  bindImplementation(sessionId: string, nodeId: string, targetNodeId: string): CodeFlowPatch {
+  bindImplementation(
+    sessionId: string,
+    nodeId: string,
+    targetNodeId: string,
+    traceId?: string,
+  ): CodeFlowPatch {
     const session = this.requireSession(sessionId);
     const from = this.requireNode(session, nodeId);
     const target = this.requireNode(session, targetNodeId);
@@ -317,57 +518,60 @@ export class FlowEngine {
       'manual binding selected by the user',
       true,
     );
-    const occurrence = this.ensureOccurrence(session, this.preferredOccurrence(session, from.id), target.id, edge.edge.id);
+    const parent = this.preferredOccurrence(session, from.id);
+    const occurrence = this.ensureOccurrence(
+      session,
+      parent,
+      target.id,
+      edge.edge.id,
+      false,
+      this.nextChildOrder(session, parent.id),
+    );
     session.status = { kind: 'ready' };
     return this.patch(session, {
       ...(edge.created ? { addedEdges: [edge.edge] } : {}),
       ...(occurrence.created ? { addedOccurrences: [occurrence.occurrence] } : {}),
+      ...(traceId ? { traceId } : {}),
     });
   }
 
-  async refreshNode(sessionId: string, nodeId: string): Promise<CodeFlowPatch> {
+  async refreshNode(sessionId: string, nodeId: string, traceId?: string): Promise<CodeFlowPatch> {
     const session = this.requireSession(sessionId);
     const node = this.requireNode(session, nodeId);
     try {
-      const fresh = await this.adapter.prepare(node.uri, {
-        line: node.selectionRange.startLine,
-        character: node.selectionRange.startCharacter,
-      });
+      const fresh = unwrapProviderOutcome(
+        await this.adapter.prepare(node.uri, {
+          line: node.selectionRange.startLine,
+          character: node.selectionRange.startCharacter,
+        }),
+        'prepare call hierarchy',
+      ).value;
       const replacement =
         fresh.find((candidate) => candidate.qualifiedName === node.qualifiedName) ?? fresh[0];
       if (replacement) {
         node.provider = replacement;
         node.range = replacement.range;
         node.selectionRange = replacement.selectionRange;
+        node.abstract = replacement.abstract;
+        node.locationOnly = replacement.locationOnly;
         node.snapshot = `${session.id}:${session.generation}`;
       }
     } catch {
       // Keep the previous handle; the provider may still answer outgoing calls.
     }
-    const occurrence = this.preferredOccurrence(session, node.id);
-    const removedOccurrenceIds = this.removeSubtree(session, occurrence.id, false);
-    this.outgoingCache.delete(
-      `outgoing:${session.workspaceName}:${node.id}:${session.generation}`,
-    );
-    this.sourceCache.delete(
-      `source:${session.workspaceName}:${node.id}:${session.generation}`,
-    );
-    node.expansion = 'notLoaded';
+    this.deleteCachesForNode(node);
+    node.expansion = 'stale';
     node.callCount = undefined;
-    occurrence.childrenLoaded = false;
+    const occurrence = this.preferredOccurrence(session, node.id);
     occurrence.collapsed = false;
-    const patch = await this.expandInternal(sessionId, occurrence.id);
+    const patch = await this.expandInternal(sessionId, occurrence.id, traceId);
     return {
       ...patch,
-      removedOccurrenceIds: [
-        ...(patch.removedOccurrenceIds ?? []),
-        ...removedOccurrenceIds,
-      ],
       updatedNodes: [...(patch.updatedNodes ?? []), this.nodeDto(node)],
     };
   }
 
-  refreshFlow(sessionId: string): CodeFlowPatch {
+  refreshFlow(sessionId: string, traceId?: string): CodeFlowPatch {
     const session = this.requireSession(sessionId);
     session.generation += 1;
     const updatedNodes = [...session.nodes.values()].map((node) => {
@@ -376,37 +580,73 @@ export class FlowEngine {
       return this.nodeDto(node);
     });
     this.clearCaches();
+    session.languageGenerations.clear();
     session.status = {
       kind: 'stale',
       message: 'The analysis is outdated. Refresh a node or start a new flow.',
     };
-    return this.patch(session, { updatedNodes });
+    this.diagnostics.record({
+      type: 'graph.updated',
+      ...(traceId ? { traceId } : {}),
+      sessionId,
+      generation: session.generation,
+      operation: 'refreshFlow',
+      resultCount: updatedNodes.length,
+    });
+    return this.patch(session, { updatedNodes, ...(traceId ? { traceId } : {}) });
   }
 
-  invalidate(sessionId: string, uris?: readonly string[]): CodeFlowPatch {
+  invalidate(sessionId: string, uris?: readonly string[], traceId?: string): CodeFlowPatch {
     const session = this.requireSession(sessionId);
     session.generation += 1;
-    this.clearCaches();
     const affected = uris && uris.length > 0 ? new Set(uris) : undefined;
-    const updatedNodes = [...session.nodes.values()]
-      .filter((node) => !affected || affected.has(node.uri))
-      .map((node) => {
-        node.expansion = 'stale';
-        node.snapshot = `${node.id}:${session.generation}`;
-        return this.nodeDto(node);
-      });
+    const affectedNodes = [...session.nodes.values()].filter(
+      (node) => !affected || affected.has(node.uri),
+    );
+    if (affected) {
+      const languages = new Set(affectedNodes.map((node) => node.language));
+      for (const language of languages) {
+        session.languageGenerations.set(
+          language,
+          this.languageGeneration(session, language) + 1,
+        );
+      }
+      for (const node of affectedNodes) {
+        this.deleteCachesForNode(node);
+      }
+    } else {
+      this.clearCaches();
+      session.languageGenerations.clear();
+    }
+    const updatedNodes = affectedNodes.map((node) => {
+      node.expansion = 'stale';
+      node.snapshot = `${node.id}:${session.generation}`;
+      return this.nodeDto(node);
+    });
     session.status = {
       kind: 'stale',
       message: 'Dart source changed. The flow may be outdated.',
     };
-    return this.patch(session, { updatedNodes });
+    this.diagnostics.record({
+      type: 'response.discarded',
+      ...(traceId ? { traceId } : {}),
+      sessionId,
+      generation: session.generation,
+      operation: 'invalidate',
+      resultCount: updatedNodes.length,
+      message: 'Analysis generation advanced; previous responses are stale.',
+    });
+    return this.patch(session, { updatedNodes, ...(traceId ? { traceId } : {}) });
   }
 
   async search(query: string): Promise<CodeFlowSearchResponse> {
     if (query.trim().length === 0) {
       return { results: [] };
     }
-    const symbols = await this.adapter.workspaceSymbols(query.trim());
+    const symbols = unwrapProviderOutcome(
+      await this.adapter.workspaceSymbols(query.trim()),
+      'workspace symbols',
+    ).value;
     const unique = new Map<string, ProviderSymbol>();
     for (const symbol of symbols) {
       if (!unique.has(symbolKey(symbol))) {
@@ -420,6 +660,7 @@ export class FlowEngine {
         name: symbol.name,
         ...(symbol.ownerName ? { ownerName: symbol.ownerName } : {}),
         kind: symbol.kind,
+        ...(symbol.language ? { language: symbol.language } : {}),
         range: symbol.range,
         selectionRange: symbol.selectionRange,
       })),
@@ -430,7 +671,10 @@ export class FlowEngine {
     uri: string,
     position: { line: number; character: number },
   ): Promise<ProviderSymbol> {
-    const symbols = await this.adapter.prepare(uri, position);
+    const symbols = unwrapProviderOutcome(
+      await this.adapter.prepare(uri, position),
+      'prepare call hierarchy',
+    ).value;
     const symbol = symbols[0];
     if (!symbol) {
       throw new CodeFlowSymbolNotFoundError();
@@ -442,6 +686,7 @@ export class FlowEngine {
     const session = this.requireSession(sessionId);
     return {
       sessionId: session.id,
+      workspaceId: session.workspaceId,
       workspaceName: session.workspaceName,
       generation: session.generation,
       rootNodeId: session.rootNodeId,
@@ -459,6 +704,45 @@ export class FlowEngine {
 
   get activeSessionId(): string | undefined {
     return this.currentSessionId;
+  }
+
+  diagnosticsReport(): {
+    sessionId?: string;
+    nodes: number;
+    edges: number;
+    occurrences: number;
+    activeRequests: number;
+    queuedRequests: number;
+    caches: {
+      outgoing: { entries: number; bytes: number };
+      implementations: { entries: number; bytes: number };
+      source: { entries: number; bytes: number };
+    };
+    latestEvent?: ReturnType<CodeFlowDiagnostics['snapshot']>['latestEvent'];
+    latestError?: ReturnType<CodeFlowDiagnostics['snapshot']>['latestError'];
+  } {
+    const session = this.currentSessionId
+      ? this.sessions.get(this.currentSessionId)
+      : undefined;
+    const snapshot = this.diagnostics.snapshot();
+    return {
+      ...(this.currentSessionId ? { sessionId: this.currentSessionId } : {}),
+      nodes: session?.nodes.size ?? 0,
+      edges: session?.edges.size ?? 0,
+      occurrences: session?.occurrences.size ?? 0,
+      activeRequests: this.scheduler.activeCount,
+      queuedRequests: this.scheduler.queuedCount,
+      caches: {
+        outgoing: { entries: this.outgoingCache.size, bytes: this.outgoingCache.bytes },
+        implementations: {
+          entries: this.implementationCache.size,
+          bytes: this.implementationCache.bytes,
+        },
+        source: { entries: this.sourceCache.size, bytes: this.sourceCache.bytes },
+      },
+      ...(snapshot.latestEvent ? { latestEvent: snapshot.latestEvent } : {}),
+      ...(snapshot.latestError ? { latestError: snapshot.latestError } : {}),
+    };
   }
 
   reset(): void {
@@ -482,16 +766,25 @@ export class FlowEngine {
         this.expansions.delete(key);
       }
     }
+    this.diagnostics.clear(sessionId);
+    this.diagnostics.record({
+      type: 'session.disposed',
+      sessionId,
+      generation: session.generation,
+      operation: 'dispose',
+    });
     this.clearCaches();
   }
 
   dispose(): void {
     for (const sessionId of this.sessions.keys()) {
       this.sessions.delete(sessionId);
+      this.diagnostics.clear(sessionId);
     }
     this.currentSessionId = undefined;
     this.expansions.clear();
     this.clearCaches();
+    this.diagnostics.clear();
     this.scheduler.dispose();
   }
 
@@ -501,7 +794,11 @@ export class FlowEngine {
     await this.adapter.openInEditor(node.uri, node.selectionRange);
   }
 
-  private async expandInternal(sessionId: string, occurrenceId: string): Promise<CodeFlowPatch> {
+  private async expandInternal(
+    sessionId: string,
+    occurrenceId: string,
+    traceId?: string,
+  ): Promise<CodeFlowPatch> {
     const session = this.requireSession(sessionId);
     const occurrence = this.requireOccurrence(session, occurrenceId);
     const node = this.requireNode(session, occurrence.nodeId);
@@ -511,56 +808,166 @@ export class FlowEngine {
         kind: 'limit',
         message: 'This reference is circular and cannot be expanded in this path.',
       };
-      return this.patch(session, {});
+      return this.patch(session, { ...(traceId ? { traceId } : {}) });
     }
     if (occurrence.depth >= this.limits.maxDepth) {
       session.status = {
         kind: 'limit',
         message: `The maximum depth of ${this.limits.maxDepth} was reached.`,
       };
-      return this.patch(session, {});
+      this.diagnostics.record({
+        type: 'graph.limit.reached',
+        ...(traceId ? { traceId } : {}),
+        sessionId,
+        generation: session.generation,
+        symbolId: node.id,
+        operation: 'expand',
+        message: session.status.message,
+        errorCategory: 'depth',
+      });
+      return this.patch(session, { ...(traceId ? { traceId } : {}) });
     }
     if (occurrence.childrenLoaded && node.expansion !== 'stale') {
-      return this.patch(session, {});
+      return this.patch(session, { ...(traceId ? { traceId } : {}) });
     }
 
-    const cacheKey = `outgoing:${session.workspaceName}:${node.id}:${session.generation}`;
+    let removedOccurrenceIds: string[] = [];
+    let removedNodeIds: string[] = [];
+    let removedEdgeIds: string[] = [];
+    if (node.expansion === 'stale' && occurrence.childrenLoaded) {
+      removedOccurrenceIds = this.removeSubtree(session, occurrence.id, false);
+      removedNodeIds = this.releaseUnreferencedNodes(session);
+      removedEdgeIds = this.releaseUnreferencedEdges(session);
+      this.repairSelection(session, occurrence.id);
+    }
+
+    const cacheKey = this.cacheKey(session, node, 'outgoing');
     const cached = this.outgoingCache.get(cacheKey);
+    const started = Date.now();
+    this.diagnostics.record({
+      type: cached ? 'cache.hit' : 'cache.miss',
+      ...(traceId ? { traceId } : {}),
+      sessionId,
+      generation: session.generation,
+      symbolId: node.id,
+      operation: 'expand',
+      cache: cached ? 'hit' : 'miss',
+    });
+    if (!cached) {
+      this.diagnostics.record({
+        type: 'calls.requested',
+        ...(traceId ? { traceId } : {}),
+        sessionId,
+        generation: session.generation,
+        symbolId: node.id,
+        operation: 'expand',
+      });
+    }
     node.expansion = 'loading';
+    node.expansionMessage = undefined;
     session.status = { kind: 'loading' };
-    const result = this.patch(session, { updatedNodes: [this.nodeDto(node)] });
+    const result = this.patch(session, {
+      updatedNodes: [this.nodeDto(node)],
+      removedOccurrenceIds,
+      removedNodeIds,
+      removedEdgeIds,
+      ...(traceId ? { traceId } : {}),
+    });
     try {
-      const calls = cached ??
-        (await this.scheduler.run(`outgoing:${sessionId}:${node.id}:${session.generation}`, () =>
-          this.adapter.outgoingCalls(node.provider),
-        ));
+      const outcome = cached
+        ? { value: cached, partial: false as const }
+        : unwrapProviderOutcome(
+            await this.scheduler.run(
+              `outgoing:${sessionId}:${node.id}:${session.generation}`,
+              () => this.adapter.outgoingCalls(node.provider),
+            ),
+            'outgoing calls',
+          );
+      const calls = outcome.value;
       if (!cached) {
         this.outgoingCache.set(cacheKey, calls);
       }
-      const applied = this.applyCalls(session, occurrence, node, calls);
+      const applied = this.applyCalls(session, occurrence, node, calls, traceId);
+      if (outcome.partial) {
+        applied.status = {
+          kind: 'partial',
+          message: outcome.message ?? 'The provider returned a partial result.',
+        };
+      }
       node.callCount = calls.length;
       node.expansion = 'loaded';
       occurrence.childrenLoaded = true;
+      occurrence.collapsed = false;
+      this.diagnostics.record({
+        type: 'calls.received',
+        ...(traceId ? { traceId } : {}),
+        sessionId,
+        generation: session.generation,
+        symbolId: node.id,
+        operation: 'expand',
+        durationMs: Date.now() - started,
+        resultCount: calls.length,
+      });
+      this.diagnostics.record({
+        type: 'graph.updated',
+        ...(traceId ? { traceId } : {}),
+        sessionId,
+        generation: session.generation,
+        symbolId: node.id,
+        operation: 'expand',
+        durationMs: Date.now() - started,
+        resultCount: applied.addedOccurrences.length,
+      });
       return this.patch(session, {
         addedNodes: applied.addedNodes,
         updatedNodes: [...(result.updatedNodes ?? []), ...applied.updatedNodes, this.nodeDto(node)],
         addedEdges: applied.addedEdges,
         addedOccurrences: applied.addedOccurrences,
         updatedOccurrences: [occurrence],
+        removedOccurrenceIds,
+        removedNodeIds,
+        removedEdgeIds,
         status: applied.status ?? { kind: 'ready' },
+        ...(traceId ? { traceId } : {}),
       });
     } catch (error) {
-      node.expansion = 'error';
+      const message = error instanceof Error ? error.message : 'Could not load direct calls.';
+      const errorCode =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code: unknown }).code)
+          : undefined;
+      const unresolved =
+        error instanceof CodeFlowUnresolvedError ||
+        errorCode === 'CodeFlowUnresolved' ||
+        (error instanceof Error && error.name === 'CodeFlowUnresolved');
+      const timeout =
+        error instanceof CodeFlowTimeoutError ||
+        errorCode === 'CodeFlowTimeout' ||
+        (error instanceof Error && error.name === 'CodeFlowTimeout');
+      node.expansion = unresolved ? 'unavailable' : 'error';
+      node.expansionMessage = message;
       session.status = {
-        kind:
-          error instanceof Error && error.name === 'CodeFlowTimeout'
-            ? 'timeout'
-            : 'error',
-        message: error instanceof Error ? error.message : 'Could not load direct calls.',
+        kind: timeout ? 'timeout' : unresolved ? 'unresolved' : 'error',
+        message,
       };
+      this.diagnostics.record({
+        type: timeout ? 'request.timed_out' : 'request.failed',
+        ...(traceId ? { traceId } : {}),
+        sessionId,
+        generation: session.generation,
+        symbolId: node.id,
+        operation: 'expand',
+        durationMs: Date.now() - started,
+        message,
+        errorCategory: timeout ? 'timeout' : unresolved ? 'unresolved' : 'provider-error',
+      });
       return this.patch(session, {
         updatedNodes: [this.nodeDto(node)],
+        removedOccurrenceIds,
+        removedNodeIds,
+        removedEdgeIds,
         status: session.status,
+        ...(traceId ? { traceId } : {}),
       });
     }
   }
@@ -570,6 +977,7 @@ export class FlowEngine {
     occurrence: CodeFlowOccurrence,
     node: InternalNode,
     calls: ProviderCall[],
+    traceId?: string,
   ): {
     addedNodes: CodeFlowNode[];
     updatedNodes: CodeFlowNode[];
@@ -584,19 +992,49 @@ export class FlowEngine {
     const ancestors = this.ancestorNodeIds(session, occurrence);
     let status: CodeFlowStatus | undefined;
 
-    for (const call of calls) {
-      const existingNode = session.nodes.get(symbolKey(call.symbol));
-      let target = existingNode;
-      if (!target) {
-        if (session.nodes.size >= this.limits.uniqueNodes) {
-          status = {
-            kind: 'limit',
-            message: `The session reached the ${this.limits.uniqueNodes}-node limit.`,
-            limit: 'nodes',
-          };
-          break;
-        }
-        target = this.createNode(session.id, session.generation, call.symbol);
+    for (const [index, call] of calls.entries()) {
+      const targetId = symbolKey(call.symbol, session.workspaceId);
+      const existingNode = session.nodes.get(targetId);
+      const edgeId = `edge:calls:${node.id}:${targetId}`;
+      const occurrenceKey = `${occurrence.id}|${edgeId}|${targetId}`;
+      const needsNode = !existingNode;
+      const needsEdge = !session.edges.has(edgeId);
+      const needsOccurrence = !session.occurrenceIndex.has(occurrenceKey);
+      if (
+        (needsNode && session.nodes.size >= this.limits.uniqueNodes) ||
+        (needsEdge && session.edges.size >= this.limits.edges) ||
+        (needsOccurrence && session.occurrences.size >= this.limits.visibleOccurrences)
+      ) {
+        const limit = needsNode
+          ? 'nodes'
+          : needsEdge
+            ? 'edges'
+            : 'occurrences';
+        const limitValue =
+          limit === 'nodes'
+            ? this.limits.uniqueNodes
+            : limit === 'edges'
+              ? this.limits.edges
+              : this.limits.visibleOccurrences;
+        status = {
+          kind: 'limit',
+          message: `The session reached the ${limitValue}-${limit} limit. The loaded result is partial.`,
+          limit,
+        };
+        this.diagnostics.record({
+          type: 'graph.limit.reached',
+          ...(traceId ? { traceId } : {}),
+          sessionId: session.id,
+          generation: session.generation,
+          symbolId: node.id,
+          operation: 'expand',
+          message: status.message,
+          errorCategory: limit,
+        });
+        break;
+      }
+      const target = existingNode ?? this.createNode(session.id, session.workspaceId, session.generation, call.symbol);
+      if (!existingNode) {
         session.nodes.set(target.id, target);
         addedNodes.push(this.nodeDto(target));
       }
@@ -609,51 +1047,38 @@ export class FlowEngine {
         'call hierarchy outgoing call',
       );
       if (edgeResult.created) {
-        if (session.edges.size > this.limits.edges) {
-          session.edges.delete(edgeResult.edge.id);
-          if (!existingNode) {
-            session.nodes.delete(target.id);
-          }
-          status = {
-            kind: 'limit',
-            message: `The session reached the ${this.limits.edges}-edge limit.`,
-            limit: 'edges',
-          };
-          break;
-        }
         addedEdges.push(edgeResult.edge);
       }
+      const circular = ancestors.has(target.id);
       const childResult = this.ensureOccurrence(
         session,
         occurrence,
         target.id,
         edgeResult.edge.id,
-        ancestors.has(target.id),
+        circular,
+        index,
       );
       if (childResult.created) {
-        if (session.occurrences.size > this.limits.visibleOccurrences) {
-          session.occurrences.delete(childResult.occurrence.id);
-          status = {
-            kind: 'limit',
-            message: `The session reached the ${this.limits.visibleOccurrences}-occurrence limit.`,
-            limit: 'occurrences',
-          };
-          break;
-        }
         addedOccurrences.push(childResult.occurrence);
+        if (circular) {
+          this.diagnostics.record({
+            type: 'cycle.detected',
+            ...(traceId ? { traceId } : {}),
+            sessionId: session.id,
+            generation: session.generation,
+            symbolId: target.id,
+            operation: 'expand',
+          });
+        }
       }
     }
 
-    if (status) {
-      session.status = status;
-    } else {
-      session.status = { kind: 'ready' };
-    }
+    session.status = status ?? { kind: 'ready' };
     return { addedNodes, updatedNodes, addedEdges, addedOccurrences, ...(status ? { status } : {}) };
   }
 
   private ensureNode(session: InternalSession, symbol: ProviderSymbol): InternalNode {
-    const key = symbolKey(symbol);
+    const key = symbolKey(symbol, session.workspaceId);
     const existing = session.nodes.get(key);
     if (existing) {
       return existing;
@@ -661,7 +1086,7 @@ export class FlowEngine {
     if (session.nodes.size >= this.limits.uniqueNodes) {
       throw new CodeFlowLimitError(`the ${this.limits.uniqueNodes}-node limit`);
     }
-    const node = this.createNode(session.id, session.generation, symbol);
+    const node = this.createNode(session.id, session.workspaceId, session.generation, symbol);
     session.nodes.set(node.id, node);
     return node;
   }
@@ -710,6 +1135,7 @@ export class FlowEngine {
     nodeId: string,
     edgeId: string,
     circular = false,
+    order = this.nextChildOrder(session, parent.id),
   ): { occurrence: CodeFlowOccurrence; created: boolean } {
     const key = `${parent.id}|${edgeId}|${nodeId}`;
     const existingId = session.occurrenceIndex.get(key);
@@ -722,6 +1148,7 @@ export class FlowEngine {
       parent.id,
       edgeId,
       parent.depth + 1,
+      order,
       circular,
     );
     session.occurrences.set(occurrence.id, occurrence);
@@ -731,19 +1158,21 @@ export class FlowEngine {
 
   private createNode(
     sessionId: string,
+    workspaceId: string,
     generation: number,
     symbol: ProviderSymbol,
   ): InternalNode {
     return {
-      id: symbolKey(symbol),
+      id: symbolKey(symbol, workspaceId),
       sessionId,
+      workspaceId,
       name: symbol.name,
       qualifiedName: symbol.qualifiedName,
       ...(symbol.ownerName ? { ownerName: symbol.ownerName } : {}),
       kind: symbol.kind,
       uri: symbol.uri,
       relativePath: symbol.relativePath,
-      language: 'dart',
+      language: symbol.language ?? 'dart',
       range: symbol.range,
       selectionRange: symbol.selectionRange,
       snapshot: `${sessionId}:${generation}`,
@@ -751,6 +1180,7 @@ export class FlowEngine {
       sdk: symbol.sdk,
       generated: symbol.generated,
       ...(symbol.abstract !== undefined ? { abstract: symbol.abstract } : {}),
+      ...(symbol.locationOnly ? { locationOnly: true } : {}),
       expansion: 'notLoaded',
       provider: symbol,
     };
@@ -762,6 +1192,7 @@ export class FlowEngine {
     parentOccurrenceId: string | null,
     edgeId: string | null,
     depth: number,
+    order: number,
     circular = false,
   ): CodeFlowOccurrence {
     return {
@@ -771,6 +1202,7 @@ export class FlowEngine {
       parentOccurrenceId,
       edgeId,
       depth,
+      order,
       circular,
       collapsed: false,
       childrenLoaded: false,
@@ -821,12 +1253,74 @@ export class FlowEngine {
         current.childrenLoaded = false;
       }
     }
+    const removedSet = new Set(removed);
     for (const [key, value] of session.occurrenceIndex) {
-      if (removed.includes(value)) {
+      if (removedSet.has(value)) {
         session.occurrenceIndex.delete(key);
       }
     }
     return removed;
+  }
+
+  private releaseUnreferencedNodes(session: InternalSession): string[] {
+    const referenced = new Set(
+      [...session.occurrences.values()].map((entry) => entry.nodeId),
+    );
+    const removed: string[] = [];
+    for (const [nodeId] of session.nodes) {
+      if (!referenced.has(nodeId)) {
+        session.nodes.delete(nodeId);
+        removed.push(nodeId);
+      }
+    }
+    return removed;
+  }
+
+  private releaseUnreferencedEdges(session: InternalSession): string[] {
+    const referenced = new Set(
+      [...session.occurrences.values()]
+        .map((entry) => entry.edgeId)
+        .filter((edgeId): edgeId is string => edgeId !== null),
+    );
+    const removed: string[] = [];
+    for (const [edgeId] of session.edges) {
+      if (!referenced.has(edgeId)) {
+        session.edges.delete(edgeId);
+        removed.push(edgeId);
+      }
+    }
+    return removed;
+  }
+
+  private repairSelection(session: InternalSession, fallbackOccurrenceId: string): void {
+    if (
+      session.selectedOccurrenceId &&
+      session.occurrences.has(session.selectedOccurrenceId)
+    ) {
+      return;
+    }
+    session.selectedOccurrenceId = session.occurrences.has(fallbackOccurrenceId)
+      ? fallbackOccurrenceId
+      : session.rootOccurrenceId;
+  }
+
+  private nextChildOrder(session: InternalSession, parentOccurrenceId: string): number {
+    let next = 0;
+    for (const occurrence of session.occurrences.values()) {
+      if (occurrence.parentOccurrenceId === parentOccurrenceId) {
+        next = Math.max(next, occurrence.order + 1);
+      }
+    }
+    return next;
+  }
+
+  private recordCacheEviction(cache: string, key: unknown): void {
+    this.diagnostics.record({
+      type: 'cache.evicted',
+      operation: 'cache',
+      cache: 'evicted',
+      message: `${cache}:${String(key)}`,
+    });
   }
 
   private preferredOccurrence(session: InternalSession, nodeId: string): CodeFlowOccurrence {
@@ -893,14 +1387,46 @@ export class FlowEngine {
     this.implementationCache.clear();
     this.sourceCache.clear();
   }
+
+  private languageGeneration(
+    session: InternalSession,
+    language: CodeFlowLanguage,
+  ): number {
+    return session.languageGenerations.get(language) ?? 1;
+  }
+
+  private cacheKey(
+    session: InternalSession,
+    node: InternalNode,
+    kind: 'outgoing' | 'impl' | 'source',
+  ): string {
+    return [
+      kind,
+      session.workspaceId,
+      node.language,
+      this.languageGeneration(session, node.language),
+      node.id,
+    ].join(':');
+  }
+
+  private deleteCachesForNode(node: InternalNode): void {
+    const suffix = `:${node.id}`;
+    this.outgoingCache.deleteWhere((key) => key.endsWith(suffix));
+    this.implementationCache.deleteWhere((key) => key.endsWith(suffix));
+    this.sourceCache.deleteWhere((key) => key.endsWith(suffix));
+  }
 }
 
-export function symbolKey(symbol: ProviderSymbol): string {
+export function symbolKey(symbol: ProviderSymbol, workspaceId = ''): string {
+  const declaration = symbol.selectionRange ?? symbol.range;
   return [
+    workspaceId,
     normalizeUri(symbol.uri),
     symbol.kind,
-    symbol.range.startLine,
-    symbol.range.startCharacter,
+    declaration.startLine,
+    declaration.startCharacter,
+    declaration.endLine,
+    declaration.endCharacter,
     symbol.qualifiedName,
   ].join('|');
 }

@@ -1,3 +1,18 @@
+export type CodeFlowLanguage =
+  | 'dart'
+  | 'typescript'
+  | 'typescriptreact'
+  | 'javascript'
+  | 'javascriptreact';
+
+export const CODE_FLOW_LANGUAGES: readonly CodeFlowLanguage[] = [
+  'dart',
+  'typescript',
+  'typescriptreact',
+  'javascript',
+  'javascriptreact',
+];
+
 export type CodeFlowSymbolKind =
   | 'function'
   | 'method'
@@ -31,6 +46,8 @@ export type CodeFlowStatusKind =
   | 'analysisUnavailable'
   | 'timeout'
   | 'limit'
+  | 'unresolved'
+  | 'partial'
   | 'error';
 
 export interface CodeFlowPosition {
@@ -48,13 +65,14 @@ export interface CodeFlowRange {
 export interface CodeFlowNode {
   id: string;
   sessionId: string;
+  workspaceId: string;
   name: string;
   qualifiedName: string;
   ownerName?: string;
   kind: CodeFlowSymbolKind;
   uri: string;
   relativePath: string;
-  language: 'dart';
+  language: CodeFlowLanguage;
   range: CodeFlowRange;
   selectionRange: CodeFlowRange;
   snapshot: string;
@@ -63,6 +81,9 @@ export interface CodeFlowNode {
   generated: boolean;
   abstract?: boolean;
   expansion: CodeFlowExpansionState;
+  expansionMessage?: string;
+  locationOnly?: boolean;
+  documentVersion?: number;
   callCount?: number;
 }
 
@@ -73,6 +94,7 @@ export interface CodeFlowOccurrence {
   parentOccurrenceId: string | null;
   edgeId: string | null;
   depth: number;
+  order: number;
   circular: boolean;
   collapsed: boolean;
   childrenLoaded: boolean;
@@ -106,6 +128,7 @@ export interface CodeFlowStatus {
 
 export interface CodeFlowSessionView {
   sessionId: string;
+  workspaceId: string;
   workspaceName: string;
   generation: number;
   rootNodeId: string;
@@ -120,8 +143,10 @@ export interface CodeFlowSessionView {
 
 export interface CodeFlowStartResult {
   sessionId: string;
+  workspaceId: string;
   workspaceName: string;
   generation: number;
+  traceId?: string;
   rootNodeId: string;
   rootOccurrenceId: string;
   nodes: CodeFlowNode[];
@@ -134,6 +159,7 @@ export interface CodeFlowStartResult {
 export interface CodeFlowPatch {
   sessionId: string;
   generation: number;
+  traceId?: string;
   addedNodes?: CodeFlowNode[];
   updatedNodes?: CodeFlowNode[];
   addedEdges?: CodeFlowEdge[];
@@ -153,7 +179,10 @@ export interface CodeFlowSource {
   text: string;
   startLine: number;
   endLine: number;
-  language: 'dart';
+  language: CodeFlowLanguage;
+  documentVersion?: number;
+  requestedRange?: CodeFlowRange;
+  resolvedRange?: CodeFlowRange;
   unavailable?: string;
   tooLarge?: boolean;
 }
@@ -164,6 +193,7 @@ export interface CodeFlowSearchResult {
   name: string;
   ownerName?: string;
   kind: CodeFlowSymbolKind;
+  language?: CodeFlowLanguage;
   range: CodeFlowRange;
   selectionRange: CodeFlowRange;
 }
@@ -199,12 +229,123 @@ export interface CodeFlowEntryCandidate {
   kind: CodeFlowSymbolKind;
   uri: string;
   relativePath: string;
+  language?: CodeFlowLanguage;
   range: CodeFlowRange;
   selectionRange: CodeFlowRange;
 }
 
 export interface CodeFlowEntryResponse {
   candidates: CodeFlowEntryCandidate[];
+}
+
+export interface CodeFlowWorkspaceInfo {
+  id: string;
+  name: string;
+  uri: string;
+}
+
+export interface CodeFlowDirectoryEntry {
+  name: string;
+  relativePath: string;
+  uri: string;
+  type: 'file' | 'directory' | 'symlink';
+  language?: CodeFlowLanguage;
+}
+
+export interface CodeFlowDirectoryResponse {
+  workspaceId: string;
+  relativePath: string;
+  entries: CodeFlowDirectoryEntry[];
+  partial?: boolean;
+  message?: string;
+}
+
+export interface CodeFlowFileSearchResult {
+  name: string;
+  relativePath: string;
+  uri: string;
+  language?: CodeFlowLanguage;
+}
+
+export interface CodeFlowFileSearchResponse {
+  results: CodeFlowFileSearchResult[];
+  partial?: boolean;
+  message?: string;
+}
+
+export interface CodeFlowDocumentSymbol {
+  id: string;
+  uri: string;
+  relativePath: string;
+  name: string;
+  qualifiedName: string;
+  ownerName?: string;
+  kind: CodeFlowSymbolKind;
+  language?: CodeFlowLanguage;
+  range: CodeFlowRange;
+  selectionRange: CodeFlowRange;
+  parentId?: string;
+  depth: number;
+  callHierarchy: 'unknown';
+}
+
+export interface CodeFlowDocumentSymbolsResponse {
+  uri: string;
+  relativePath: string;
+  language?: CodeFlowLanguage;
+  symbols: CodeFlowDocumentSymbol[];
+  partial?: boolean;
+  message?: string;
+}
+
+export interface CodeFlowCaller {
+  node: CodeFlowNode;
+  callSites: CodeFlowRange[];
+}
+
+export interface CodeFlowCallersResponse {
+  callers: CodeFlowCaller[];
+  partial?: boolean;
+  message?: string;
+}
+
+export interface CodeFlowReference {
+  uri: string;
+  relativePath: string;
+  range: CodeFlowRange;
+  selectionRange: CodeFlowRange;
+  language?: CodeFlowLanguage;
+}
+
+export interface CodeFlowReferencesResponse {
+  references: CodeFlowReference[];
+  partial?: boolean;
+  message?: string;
+}
+
+export interface CodeFlowSymbolLocation {
+  workspaceId: string;
+  uri: string;
+  relativePath: string;
+  name: string;
+  qualifiedName: string;
+  ownerName?: string;
+  kind: CodeFlowSymbolKind;
+  language?: CodeFlowLanguage;
+  range: CodeFlowRange;
+  selectionRange: CodeFlowRange;
+}
+
+export interface CodeFlowManualRelationship {
+  id: string;
+  from: CodeFlowSymbolLocation;
+  to: CodeFlowSymbolLocation;
+  label: 'manual';
+  createdAt: string;
+}
+
+export interface CodeFlowManualRelationshipsResponse {
+  relationships: CodeFlowManualRelationship[];
 }
 
 export const DEFAULT_CODE_FLOW_FILTERS: CodeFlowFilters = {
@@ -228,6 +369,10 @@ export interface CodeFlowLimits {
   cacheBudgetBytes: number;
   historyEntries: number;
   searchResults: number;
+  directoryEntries: number;
+  documentSymbols: number;
+  incomingCalls: number;
+  referenceResults: number;
   searchDebounceMs: number;
   queryTimeoutMs: number;
 }
@@ -246,6 +391,10 @@ export const CODE_FLOW_LIMITS: CodeFlowLimits = {
   cacheBudgetBytes: 8 * 1024 * 1024,
   historyEntries: 50,
   searchResults: 50,
+  directoryEntries: 500,
+  documentSymbols: 500,
+  incomingCalls: 50,
+  referenceResults: 50,
   searchDebounceMs: 350,
   queryTimeoutMs: 15_000,
 };

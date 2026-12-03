@@ -16,6 +16,7 @@ export type ErrorCode =
   | 'CodeFlowStaleSession'
   | 'CodeFlowSymbolNotFound'
   | 'CodeFlowSourceUnavailable'
+  | 'CodeFlowUnresolved'
   | 'CodeFlowInvalidRequest';
 
 export class IkanbanError extends Error {
@@ -111,11 +112,10 @@ export class CodeFlowLimitError extends IkanbanError {
 }
 
 export class CodeFlowTimeoutError extends IkanbanError {
-  constructor() {
-    super(
-      'CodeFlowTimeout',
-      'The Dart language provider did not respond in time. The flow is unchanged.',
-    );
+  constructor(
+    message = 'The language provider did not respond in time. The flow is unchanged.',
+  ) {
+    super('CodeFlowTimeout', message);
   }
 }
 
@@ -134,6 +134,14 @@ export class CodeFlowSymbolNotFoundError extends IkanbanError {
 export class CodeFlowSourceUnavailableError extends IkanbanError {
   constructor(message = 'The complete source range could not be resolved safely.') {
     super('CodeFlowSourceUnavailable', message);
+  }
+}
+
+export class CodeFlowUnresolvedError extends IkanbanError {
+  constructor(
+    message = 'The language provider could not resolve this symbol. Read its source or open it in the editor.',
+  ) {
+    super('CodeFlowUnresolved', message);
   }
 }
 

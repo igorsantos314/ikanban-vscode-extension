@@ -1,9 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import {
   FileType,
   Selection,
   Uri,
   commands,
-  extensions,
   window,
   workspace,
   type Disposable,
@@ -51,6 +51,7 @@ export interface IkanbanApi {
   openSpecExplorer(): Promise<void>;
   exploreCodeFlow(): Promise<void>;
   openCodeFlowExplorer(): Promise<void>;
+  showCodeFlowDiagnostics(): Promise<void>;
   validate(): Promise<BoardSnapshot>;
   refresh(): Promise<BoardSnapshot>;
   dispatch(raw: unknown): Promise<ProtocolResponse>;
@@ -227,6 +228,20 @@ export function activate(context: ExtensionContext): IkanbanApi {
   const openCodeFlowExplorer = async (): Promise<void> => {
     const folder = await resolveFolder();
     const session = getSession(folder);
+    await BoardPanel.show(
+      {
+        extensionUri: context.extensionUri,
+        session,
+        diagnostics,
+        output,
+      },
+      'codeFlow',
+    );
+  };
+
+  const showCodeFlowDiagnostics = async (): Promise<void> => {
+    const folder = await resolveFolder();
+    const session = getSession(folder);
     const panel = await BoardPanel.show(
       {
         extensionUri: context.extensionUri,
@@ -236,20 +251,17 @@ export function activate(context: ExtensionContext): IkanbanApi {
       },
       'codeFlow',
     );
-    const dart = extensions.getExtension('Dart-Code.dart-code');
-    await panel.pushCodeFlowAvailability(
-      Boolean(dart),
-      dart
-        ? undefined
-        : 'Install the Dart extension to explore Dart call flows.',
-    );
+    panel.logCodeFlowDiagnostics();
+    output.show(true);
   };
 
   const exploreCodeFlow = async (): Promise<void> => {
     const folder = await resolveFolder();
     const editor = window.activeTextEditor;
     if (!editor) {
-      throw new ValidationError('Open a Dart file and place the cursor on a function or method.');
+      throw new ValidationError(
+        'Open a supported file and place the cursor on a function or method.',
+      );
     }
     const session = getSession(folder);
     const candidates = await session.codeFlow.resolveEntry(
@@ -261,7 +273,7 @@ export function activate(context: ExtensionContext): IkanbanApi {
     );
     if (candidates.length === 0) {
       throw new ValidationError(
-        'No Dart function or method could be resolved at the current position.',
+        'No function or method could be resolved at the current position.',
       );
     }
     let root = candidates[0]!;
@@ -289,7 +301,7 @@ export function activate(context: ExtensionContext): IkanbanApi {
       },
       'codeFlow',
     );
-    const started = await session.codeFlow.startFromSymbol(root);
+    const started = await session.codeFlow.startFromSymbol(root, randomUUID());
     await panel.activateArea('codeFlow');
     await panel.pushCodeFlowUpdate(startPatch(started));
   };
@@ -382,6 +394,7 @@ export function activate(context: ExtensionContext): IkanbanApi {
     openSpecExplorer,
     exploreCodeFlow,
     openCodeFlowExplorer,
+    showCodeFlowDiagnostics,
     validate,
     refresh,
     getOpenPanelCount: () => (BoardPanel.currentPanel ? 1 : 0),
@@ -413,9 +426,13 @@ export function activate(context: ExtensionContext): IkanbanApi {
         canMutate: () => workspace.isTrusted,
         log: (message, error) => logTechnical(output, message, error),
       });
-      const codeFlowRouter = new CodeFlowRouter(session.codeFlow, {
-        log: (message, error) => logTechnical(output, message, error),
-      });
+      const codeFlowRouter = new CodeFlowRouter(
+        session.codeFlow,
+        {
+          log: (message, error) => logTechnical(output, message, error),
+        },
+        session.codeFlowWorkspaces,
+      );
       const router = new PanelMessageRouter(
         boardRouter,
         openspecRouter,
@@ -448,6 +465,7 @@ export function activate(context: ExtensionContext): IkanbanApi {
     command('ikanban.openSpecExplorer', openSpecExplorer),
     command('ikanban.exploreCodeFlow', exploreCodeFlow),
     command('ikanban.openCodeFlowExplorer', openCodeFlowExplorer),
+    command('ikanban.showCodeFlowDiagnostics', showCodeFlowDiagnostics),
     command('ikanban.createTask', createTask),
     command('ikanban.validate', validate, (result) => {
       const snapshot = result as BoardSnapshot;
@@ -516,6 +534,7 @@ function startPatch(result: CodeFlowStartResult): CodeFlowPatch {
   return {
     sessionId: result.sessionId,
     generation: result.generation,
+    ...(result.traceId ? { traceId: result.traceId } : {}),
     addedNodes: result.nodes,
     addedEdges: result.edges,
     addedOccurrences: result.occurrences,

@@ -1,5 +1,0 @@
-name: dart_flow_fixture
-description: Fixture for Code Flow Explorer end-to-end tests.
-publish_to: none
-environment:
-  sdk: '>=3.0.0 <4.0.0'

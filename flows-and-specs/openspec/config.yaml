@@ -1,0 +1,8 @@
+schema: spec-driven
+
+context: |
+  This directory is a historical and specification archive for the retired
+  iKanban Code Flow Explorer and the planned Business Flow Explorer. It is
+  not part of the extension runtime, is not packaged in the VSIX and must not
+  be imported by application source. Preserve historical status and do not
+  rewrite incomplete work as complete.

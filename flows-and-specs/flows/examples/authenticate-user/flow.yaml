@@ -1,0 +1,114 @@
+schemaVersion: 1
+
+id: authenticate-user
+title: Authenticate User
+
+description: >
+  Validates credentials, creates a session and reports the authentication
+  outcome to the application.
+
+language: typescript
+
+tags:
+  - authentication
+  - security
+
+entryNode: start
+
+analysis:
+  kind: static
+  coverage: partial
+  limitations:
+    - The identity provider runtime configuration was not independently verified.
+    - Token signing details are outside this flow.
+
+nodes:
+  - id: start
+    type: start
+    title: Sign In
+    summary: The user submits credentials.
+
+  - id: authenticate
+    type: function
+    title: Authenticate User
+    summary: Coordinates credential validation and session creation.
+    source:
+      file: src/auth/authenticate-user.ts
+      owner: AuthenticateUser
+      symbol: execute
+    evidence:
+      kind: source
+
+  - id: validate-credentials
+    type: subprocess
+    title: Validate Credentials
+    summary: Checks the submitted credentials against the identity store.
+    subflow:
+      file: subflows/validate-credentials.yaml
+    outcomes:
+      - valid
+      - invalid
+    evidence:
+      kind: source
+
+  - id: create-session
+    type: subprocess
+    title: Create Session
+    summary: Creates and persists an authenticated session.
+    subflow:
+      file: subflows/create-session.yaml
+    outcomes:
+      - success
+      - failure
+    evidence:
+      kind: source
+
+  - id: success
+    type: end
+    title: Authenticated
+    summary: Authentication completed successfully.
+    outcome: success
+
+  - id: failure
+    type: end
+    title: Authentication Failed
+    summary: Authentication could not be completed.
+    outcome: failure
+
+edges:
+  - id: start-authenticate
+    from: start
+    to: authenticate
+    type: sequence
+
+  - id: authenticate-validate
+    from: authenticate
+    to: validate-credentials
+    type: sequence
+
+  - id: credentials-valid
+    from: validate-credentials
+    to: create-session
+    type: conditional
+    outcome: valid
+    label: Credentials valid
+
+  - id: credentials-invalid
+    from: validate-credentials
+    to: failure
+    type: failure
+    outcome: invalid
+    label: Invalid credentials
+
+  - id: session-created
+    from: create-session
+    to: success
+    type: sequence
+    outcome: success
+
+  - id: session-failed
+    from: create-session
+    to: failure
+    type: exception
+    outcome: failure
+    label: Session creation failed

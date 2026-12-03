@@ -21,20 +21,21 @@ function storage(initial: Record<string, string> = {}): AreaStorage & {
 
 describe('area persistence', () => {
   it('reads a valid stored area', () => {
-    expect(readActiveArea(storage({ 'ikanban.activeArea': 'codeFlow' }))).toBe('codeFlow');
+    expect(readActiveArea(storage({ 'ikanban.activeArea': 'board' }))).toBe('board');
     expect(readActiveArea(storage({ 'ikanban.activeArea': 'openSpec' }))).toBe('openSpec');
   });
 
-  it('ignores missing or invalid values', () => {
+  it('ignores missing, retired or invalid values', () => {
     expect(readActiveArea(storage())).toBeUndefined();
+    expect(readActiveArea(storage({ 'ikanban.activeArea': 'codeFlow' }))).toBeUndefined();
     expect(readActiveArea(storage({ 'ikanban.activeArea': 'unknown' }))).toBeUndefined();
     expect(readActiveArea(undefined)).toBeUndefined();
   });
 
   it('writes the active area', () => {
     const target = storage();
-    writeActiveArea('codeFlow', target);
-    expect(target.values['ikanban.activeArea']).toBe('codeFlow');
+    writeActiveArea('openSpec', target);
+    expect(target.values['ikanban.activeArea']).toBe('openSpec');
   });
 
   it('survives storage failures', () => {
@@ -52,7 +53,8 @@ describe('area persistence', () => {
 
   it('validates area names', () => {
     expect(isProductArea('board')).toBe(true);
-    expect(isProductArea('codeFlow')).toBe(true);
+    expect(isProductArea('openSpec')).toBe(true);
+    expect(isProductArea('codeFlow')).toBe(false);
     expect(isProductArea('settings')).toBe(false);
     expect(isProductArea(undefined)).toBe(false);
   });

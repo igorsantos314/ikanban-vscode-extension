@@ -12,13 +12,10 @@ import {
   type WebviewPanel,
 } from 'vscode';
 import type { BoardSnapshot } from '../shared/board';
-import type { CodeFlowPatch, CodeFlowStatus } from '../shared/codeflow';
 import type { OpenSpecIndex } from '../shared/openspec';
 import type { ProtocolResponse, WebviewPushMessage } from '../shared/protocol';
 import type { BoardSession } from './session';
 import { BoardWatcher } from './boardWatcher';
-import { CodeFlowRouter } from './codeFlowRouter';
-import { CodeFlowWatcher } from './codeFlowWatcher';
 import type { DiagnosticsManager } from './diagnosticsManager';
 import { toProtocolError } from './errorMapper';
 import {
@@ -38,7 +35,7 @@ export interface BoardPanelDependencies {
   output: OutputChannel;
 }
 
-export type PanelArea = 'board' | 'openSpec' | 'codeFlow';
+export type PanelArea = 'board' | 'openSpec';
 
 export class BoardPanel {
   private static current: BoardPanel | undefined;
@@ -94,7 +91,6 @@ export class BoardPanel {
   private readonly disposables: Disposable[] = [];
   private watcher: BoardWatcher | undefined;
   private openspecWatcher: OpenSpecWatcher | undefined;
-  private codeFlowWatcher: CodeFlowWatcher | undefined;
   private router: PanelMessageRouter | undefined;
   private readonly rootKey: string;
   private version = 0;
@@ -135,58 +131,15 @@ export class BoardPanel {
         log: (message, error) => this.log(message, error),
       },
     );
-    const codeFlowRouter = new CodeFlowRouter(
-      this.dependencies.session.codeFlow,
-      {
-        post: async (message) => this.pushResponse(message),
-        log: (message, error) => this.log(message, error),
-      },
-      this.dependencies.session.codeFlowWorkspaces,
-    );
     this.router = new PanelMessageRouter(
       boardRouter,
       openspecRouter,
       (response) => this.pushResponse(response),
-      codeFlowRouter,
     );
-    this.dependencies.session.codeFlow.attachDiagnosticsSink((event) => {
-      const details = [
-        event.type,
-        event.traceId ? `trace=${event.traceId}` : undefined,
-        event.sessionId ? `session=${event.sessionId}` : undefined,
-        event.generation !== undefined ? `generation=${event.generation}` : undefined,
-        event.operation ? `operation=${event.operation}` : undefined,
-        event.durationMs !== undefined ? `duration=${event.durationMs}ms` : undefined,
-        event.resultCount !== undefined ? `results=${event.resultCount}` : undefined,
-        event.cache ? `cache=${event.cache}` : undefined,
-        event.errorCategory ? `error=${event.errorCategory}` : undefined,
-        event.message,
-      ]
-        .filter((part): part is string => Boolean(part))
-        .join(' ');
-      this.log(`[codeflow] ${details}`);
-    });
     this.openspecWatcher = new OpenSpecWatcher(
       this.dependencies.session.rootUri,
       async (paths) => {
         await this.refreshOpenSpec(paths);
-      },
-      (message, error) => this.log(message, error),
-    );
-    this.codeFlowWatcher = new CodeFlowWatcher(
-      this.dependencies.session.rootUri,
-      async (uris) => {
-        for (const uri of uris) {
-          this.dependencies.session.codeFlowWorkspaces.project.invalidate(uri);
-        }
-        for (const service of this.dependencies.session.codeFlowWorkspaces.allServices()) {
-          const sessionId = service.activeSessionId;
-          if (!sessionId) {
-            continue;
-          }
-          const patch = service.invalidate(sessionId, uris);
-          await this.pushCodeFlowUpdate(patch);
-        }
       },
       (message, error) => this.log(message, error),
     );
@@ -261,53 +214,6 @@ export class BoardPanel {
     await this.push({ type: 'area/activated', area, version: ++this.version });
   }
 
-  async pushCodeFlowUpdate(patch: CodeFlowPatch): Promise<void> {
-    await this.push({ type: 'codeflow/updated', patch, version: ++this.version });
-  }
-
-  async pushCodeFlowStatus(
-    sessionId: string,
-    generation: number,
-    status: CodeFlowStatus,
-  ): Promise<void> {
-    await this.push({
-      type: 'codeflow/status',
-      sessionId,
-      generation,
-      status,
-      version: ++this.version,
-    });
-  }
-
-  async pushCodeFlowAvailability(available: boolean, message?: string): Promise<void> {
-    await this.push({
-      type: 'codeflow/availability',
-      available,
-      ...(message ? { message } : {}),
-      version: ++this.version,
-    });
-  }
-
-  logCodeFlowDiagnostics(): void {
-    const report = this.dependencies.session.codeFlow.diagnosticsReport();
-    this.log(
-      [
-        '[codeflow] diagnostics',
-        `session=${report.sessionId ?? 'none'}`,
-        `nodes=${report.nodes}`,
-        `edges=${report.edges}`,
-        `occurrences=${report.occurrences}`,
-        `activeRequests=${report.activeRequests}`,
-        `queuedRequests=${report.queuedRequests}`,
-        `outgoingCache=${report.caches.outgoing.entries}/${report.caches.outgoing.bytes}B`,
-        `implementationCache=${report.caches.implementations.entries}/${report.caches.implementations.bytes}B`,
-        `sourceCache=${report.caches.source.entries}/${report.caches.source.bytes}B`,
-        `latest=${report.latestEvent?.type ?? 'none'}`,
-        `latestError=${report.latestError?.message ?? 'none'}`,
-      ].join(' '),
-    );
-  }
-
   async refreshOpenSpec(paths: readonly string[]): Promise<OpenSpecIndex | undefined> {
     if (this.disposed) {
       return undefined;
@@ -339,8 +245,6 @@ export class BoardPanel {
     this.disposed = true;
     this.watcher?.dispose();
     this.openspecWatcher?.dispose();
-    this.codeFlowWatcher?.dispose();
-    this.dependencies.session.codeFlowWorkspaces.reset();
     for (const disposable of this.disposables) {
       disposable.dispose();
     }

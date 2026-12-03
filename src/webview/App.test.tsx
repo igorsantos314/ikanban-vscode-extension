@@ -158,49 +158,63 @@ describe('App', () => {
     expect(await screen.findByText('Keep me')).toBeInTheDocument();
   });
 
-  it('restores the last active area from local storage', async () => {
+  it('restores the last active OpenSpec area from local storage', async () => {
+    localStorage.setItem('ikanban.activeArea', 'openSpec');
+    const client = fakeClient({
+      load: snapshot(),
+      onRequest: (type) => {
+        if (type === 'openspec/load') {
+          return emptyOpenSpecIndex('Workspace');
+        }
+        if (type === 'openspec/review/load') {
+          return { records: [] };
+        }
+        return undefined;
+      },
+    });
+    render(<App client={client.client} />);
+    expect(await screen.findByText('OpenSpec Explorer')).toBeInTheDocument();
+  });
+
+  it('ignores a retired codeFlow area and opens Board', async () => {
     localStorage.setItem('ikanban.activeArea', 'codeFlow');
     const client = fakeClient({ load: snapshot() });
     render(<App client={client.client} />);
-    expect(
-      await screen.findByRole('heading', { name: 'Start a flow' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('My Project')).toBeInTheDocument();
   });
 
   it('prefers an explicit host area over the persisted area', async () => {
-    localStorage.setItem('ikanban.activeArea', 'board');
-    document.body.dataset.area = 'codeFlow';
+    localStorage.setItem('ikanban.activeArea', 'openSpec');
+    document.body.dataset.area = 'board';
     const client = fakeClient({ load: snapshot() });
     render(<App client={client.client} />);
-    expect(
-      await screen.findByRole('heading', { name: 'Start a flow' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('My Project')).toBeInTheDocument();
   });
 
   it('persists product navigation changes and area activation pushes', async () => {
     const user = userEvent.setup();
-    const client = fakeClient({ load: snapshot() });
+    const client = fakeClient({
+      load: snapshot(),
+      onRequest: (type) => {
+        if (type === 'openspec/load') {
+          return emptyOpenSpecIndex('Workspace');
+        }
+        if (type === 'openspec/review/load') {
+          return { records: [] };
+        }
+        return undefined;
+      },
+    });
     render(<App client={client.client} />);
     await screen.findByText('My Project');
-    await user.click(screen.getByRole('button', { name: 'Code Flow' }));
-    expect(localStorage.getItem('ikanban.activeArea')).toBe('codeFlow');
+    await user.click(screen.getByRole('button', { name: 'OpenSpec' }));
+    expect(localStorage.getItem('ikanban.activeArea')).toBe('openSpec');
     await user.click(screen.getByRole('button', { name: 'Board' }));
     expect(localStorage.getItem('ikanban.activeArea')).toBe('board');
     act(() => {
       client.push({ type: 'area/activated', area: 'openSpec', version: 1 });
     });
     expect(localStorage.getItem('ikanban.activeArea')).toBe('openSpec');
-  });
-
-  it('opens the Code Flow area from the product navigation', async () => {
-    const user = userEvent.setup();
-    const client = fakeClient({ load: snapshot() });
-    render(<App client={client.client} />);
-    await screen.findByText('My Project');
-    await user.click(screen.getByRole('button', { name: 'Code Flow' }));
-    expect(await screen.findByRole('heading', { name: 'Start a flow' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Board' }));
-    expect(await screen.findByText('My Project')).toBeInTheDocument();
   });
 
   it('renders board metadata, tags, priority and checklist progress', async () => {    const fixes = task();

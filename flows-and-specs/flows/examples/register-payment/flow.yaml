@@ -1,0 +1,142 @@
+schemaVersion: 1
+
+id: register-payment
+title: Register Payment
+
+description: >
+  Registers a payment, validates its amount, persists the transaction
+  and updates the application state.
+
+language: dart
+
+tags:
+  - financial
+  - payments
+
+entryNode: start
+
+analysis:
+  kind: static
+  coverage: partial
+  limitations:
+    - Runtime dependency-injection bindings were not independently verified.
+    - The concrete account repository used at runtime is selected outside this flow.
+
+nodes:
+  - id: start
+    type: start
+    title: Register Payment
+    summary: The user requests payment registration.
+
+  - id: register-payment
+    type: function
+    title: Register Payment
+    summary: Coordinates the payment registration process.
+    source:
+      file: lib/features/payment/payment_cubit.dart
+      owner: PaymentCubit
+      symbol: registerPayment
+    details:
+      description: >
+        Receives payment information and delegates the operation to the
+        application layer.
+      inputs:
+        - name: payment
+          type: Payment
+      responsibilities:
+        - Update the loading state.
+        - Invoke the payment use case.
+        - Handle the returned result.
+    evidence:
+      kind: source
+
+  - id: validate-payment
+    type: subprocess
+    title: Validate Payment
+    summary: Validates the payment business rules.
+    subflow:
+      file: subflows/validate-payment.yaml
+    outcomes:
+      - valid
+      - invalid
+    evidence:
+      kind: source
+
+  - id: persist-payment
+    type: subprocess
+    title: Persist Payment
+    summary: Persists the payment in local storage.
+    subflow:
+      file: subflows/persist-payment.yaml
+    outcomes:
+      - success
+      - failure
+    evidence:
+      kind: source
+
+  - id: handle-error
+    type: error-handler
+    title: Handle Payment Error
+    summary: Converts the failure into an application state.
+    subflow:
+      file: subflows/handle-payment-error.yaml
+    outcomes:
+      - handled
+    evidence:
+      kind: source
+
+  - id: success
+    type: end
+    title: Payment Registered
+    summary: Payment registration completed successfully.
+    outcome: success
+
+  - id: failure
+    type: end
+    title: Payment Registration Failed
+    summary: Payment registration could not be completed.
+    outcome: failure
+
+edges:
+  - id: start-register
+    from: start
+    to: register-payment
+    type: sequence
+
+  - id: register-validate
+    from: register-payment
+    to: validate-payment
+    type: sequence
+
+  - id: validation-success
+    from: validate-payment
+    to: persist-payment
+    type: conditional
+    outcome: valid
+    label: Valid payment
+
+  - id: validation-failure
+    from: validate-payment
+    to: handle-error
+    type: failure
+    outcome: invalid
+    label: Invalid payment
+
+  - id: persistence-success
+    from: persist-payment
+    to: success
+    type: sequence
+    outcome: success
+
+  - id: persistence-failure
+    from: persist-payment
+    to: handle-error
+    type: exception
+    outcome: failure
+    label: Database failure
+
+  - id: error-end
+    from: handle-error
+    to: failure
+    type: sequence
+    outcome: handled

@@ -1,4 +1,4 @@
-export type ProductArea = 'board' | 'openSpec' | 'codeFlow';
+export type ProductArea = 'board' | 'openSpec';
 
 const STORAGE_KEY = 'ikanban.activeArea';
 
@@ -8,7 +8,7 @@ export interface AreaStorage {
 }
 
 export function isProductArea(value: unknown): value is ProductArea {
-  return value === 'board' || value === 'openSpec' || value === 'codeFlow';
+  return value === 'board' || value === 'openSpec';
 }
 
 export function readActiveArea(storage: AreaStorage | undefined = defaultStorage()): ProductArea | undefined {

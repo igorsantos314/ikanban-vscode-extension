@@ -1,0 +1,82 @@
+schemaVersion: 1
+
+id: validate-payment
+parentNode: validate-payment
+
+entryNode: begin
+
+analysis:
+  kind: static
+  coverage: partial
+  limitations:
+    - Only the amount and account balance rules are represented.
+    - Fraud and compliance checks are outside this subflow.
+
+nodes:
+  - id: begin
+    type: start
+    title: Start Validation
+    summary: Begins payment validation.
+
+  - id: amount-valid
+    type: decision
+    title: Is payment amount valid?
+    summary: Checks that the amount is greater than zero.
+    evidence:
+      kind: source
+
+  - id: balance-valid
+    type: validation
+    title: Check account balance
+    summary: Ensures the payment does not exceed the remaining balance.
+    source:
+      file: lib/features/payment/payment_validator.dart
+      owner: PaymentValidator
+      symbol: validate
+    evidence:
+      kind: source
+
+  - id: valid
+    type: end
+    title: Payment Valid
+    summary: The payment passes the documented rules.
+    outcome: valid
+
+  - id: invalid
+    type: end
+    title: Payment Invalid
+    summary: A validation rule failed.
+    outcome: invalid
+
+edges:
+  - id: begin-amount
+    from: begin
+    to: amount-valid
+    type: sequence
+
+  - id: amount-valid-branch
+    from: amount-valid
+    to: balance-valid
+    type: conditional
+    outcome: valid
+    label: Amount valid
+
+  - id: amount-invalid-branch
+    from: amount-valid
+    to: invalid
+    type: failure
+    outcome: invalid
+    label: Amount invalid
+
+  - id: balance-valid-branch
+    from: balance-valid
+    to: valid
+    type: sequence
+    outcome: valid
+
+  - id: balance-invalid-branch
+    from: balance-valid
+    to: invalid
+    type: failure
+    outcome: invalid
+    label: Insufficient balance

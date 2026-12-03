@@ -4,7 +4,7 @@ export interface WebviewHtmlOptions {
   scriptUri: string;
   styleUri: string;
   title: string;
-  area?: 'board' | 'openSpec' | 'codeFlow';
+  area?: 'board' | 'openSpec';
 }
 
 function escapeAttribute(value: string): string {

@@ -1,10 +1,5 @@
 .vscode/**
 .vscode-test/**
-.extester/**
-out-ui/**
-ui-test/**
-extester.config.json
-.mocharc.ui.js
 .ikanban/**
 .agents/**
 AGENTS.md
@@ -12,6 +7,7 @@ web/**
 scripts/**
 src/**
 openspec/**
+flows-and-specs/**
 .opencode/**
 **/tsconfig*.json
 **/vite.config.ts

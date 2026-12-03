@@ -1,0 +1,97 @@
+schemaVersion: 1
+
+id: persist-payment
+parentNode: persist-payment
+
+entryNode: begin
+
+analysis:
+  kind: static
+  coverage: partial
+  limitations:
+    - The database transaction boundary is represented but not executed by the explorer.
+    - The concrete repository implementation may be selected by dependency injection.
+
+nodes:
+  - id: begin
+    type: start
+    title: Start Persistence
+    summary: Begins the persistence operation.
+
+  - id: repository
+    type: function
+    title: Register Payment
+    summary: Delegates persistence to the data layer.
+    source:
+      file: lib/data/payment_repository_impl.dart
+      owner: PaymentRepositoryImpl
+      symbol: register
+    evidence:
+      kind: source
+
+  - id: insert-payment
+    type: persistence
+    title: Insert Payment
+    summary: Inserts the payment record.
+    source:
+      file: lib/data/payment_dao.dart
+      owner: PaymentDao
+      symbol: insertPayment
+    evidence:
+      kind: source
+
+  - id: update-balance
+    type: persistence
+    title: Update Balance
+    summary: Updates the associated account balance.
+    source:
+      file: lib/data/account_dao.dart
+      owner: AccountDao
+      symbol: updateBalance
+    evidence:
+      kind: source
+
+  - id: completed
+    type: end
+    title: Persistence Completed
+    summary: All required persistence operations completed.
+    outcome: success
+
+  - id: failed
+    type: end
+    title: Persistence Failed
+    summary: A persistence operation failed.
+    outcome: failure
+
+edges:
+  - id: begin-repository
+    from: begin
+    to: repository
+    type: sequence
+
+  - id: repository-insert
+    from: repository
+    to: insert-payment
+    type: call
+
+  - id: insert-update
+    from: insert-payment
+    to: update-balance
+    type: sequence
+
+  - id: update-completed
+    from: update-balance
+    to: completed
+    type: sequence
+
+  - id: insert-failed
+    from: insert-payment
+    to: failed
+    type: exception
+    label: Database error
+
+  - id: update-failed
+    from: update-balance
+    to: failed
+    type: exception
+    label: Database error

@@ -1,0 +1,80 @@
+schemaVersion: 1
+
+id: create-session
+parentNode: create-session
+
+entryNode: begin
+
+analysis:
+  kind: static
+  coverage: partial
+  limitations:
+    - Token signing and external identity-provider behavior are not represented.
+
+nodes:
+  - id: begin
+    type: start
+    title: Start Session Creation
+    summary: Begins session creation.
+
+  - id: issue-token
+    type: function
+    title: Issue Session Token
+    summary: Creates the signed session token.
+    source:
+      file: src/auth/session-service.ts
+      owner: SessionService
+      symbol: create
+    evidence:
+      kind: source
+
+  - id: persist-session
+    type: persistence
+    title: Persist Session
+    summary: Stores the session record.
+    source:
+      file: src/auth/session-repository.ts
+      owner: SessionRepository
+      symbol: save
+    evidence:
+      kind: source
+
+  - id: success
+    type: end
+    title: Session Created
+    summary: The session was created and persisted.
+    outcome: success
+
+  - id: failure
+    type: end
+    title: Session Creation Failed
+    summary: The session could not be created or persisted.
+    outcome: failure
+
+edges:
+  - id: begin-token
+    from: begin
+    to: issue-token
+    type: sequence
+
+  - id: token-persist
+    from: issue-token
+    to: persist-session
+    type: call
+
+  - id: persist-success
+    from: persist-session
+    to: success
+    type: sequence
+
+  - id: persist-failed
+    from: persist-session
+    to: failure
+    type: exception
+    label: Storage error
+
+  - id: token-failed
+    from: issue-token
+    to: failure
+    type: exception
+    label: Token error

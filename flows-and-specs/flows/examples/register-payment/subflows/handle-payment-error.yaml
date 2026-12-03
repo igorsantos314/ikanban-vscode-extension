@@ -1,0 +1,63 @@
+schemaVersion: 1
+
+id: handle-payment-error
+parentNode: handle-error
+
+entryNode: begin
+
+analysis:
+  kind: static
+  coverage: partial
+  limitations:
+    - Only the documented payment failure path is represented.
+    - Unexpected infrastructure exceptions outside this feature are not handled here.
+
+nodes:
+  - id: begin
+    type: start
+    title: Start Error Handling
+    summary: Begins conversion of a payment failure into application state.
+
+  - id: map-error
+    type: function
+    title: Map Payment Failure
+    summary: Converts the domain or persistence failure into a user-facing error.
+    source:
+      file: lib/features/payment/payment_cubit.dart
+      owner: PaymentCubit
+      symbol: registerPayment
+    evidence:
+      kind: source
+
+  - id: emit-failure
+    type: function
+    title: Emit Failure State
+    summary: Updates the application state with the failure.
+    source:
+      file: lib/features/payment/payment_cubit.dart
+      owner: PaymentCubit
+      symbol: registerPayment
+    evidence:
+      kind: source
+
+  - id: handled
+    type: end
+    title: Failure Handled
+    summary: The failure has been converted into application state.
+    outcome: handled
+
+edges:
+  - id: begin-map
+    from: begin
+    to: map-error
+    type: sequence
+
+  - id: map-emit
+    from: map-error
+    to: emit-failure
+    type: sequence
+
+  - id: emit-handled
+    from: emit-failure
+    to: handled
+    type: sequence

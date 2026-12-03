@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
+
+- Removed Code Flow Explorer from the extension: commands, editor menu, settings, panel area, protocol messages, providers, watchers, webview components, tests, fixtures and Code Flow-only dependencies.
+- Removed the planned Business Flow Explorer from the active application scope; it was never implemented at runtime.
+- Preserved the complete Code Flow and Business Flow specification history, flow examples, reports, evidence and Dart sample in `flows-and-specs/`. The archive is excluded from the VSIX.
+- Reduced the product navigation and persisted area model to `Board` and `OpenSpec`; a stored legacy `codeFlow` value falls back to `Board`.
+- Removed Code Flow-only UI automation, benchmark and report scripts and dependencies.
+- The extension now focuses on the Kanban board, OpenSpec Explorer and the board agent skill.
+
+## 0.6.0
 
 - Added the Code Flow reading workspace: three resizable panes, complete Source Reader, interactive call sites, Dependencies view, pinned Reading Mode, Focus Mode, graph navigation controls, breadcrumbs and responsive layout.
 - Added the Code Flow project explorer: workspace selection, lazy directory tree, exclusions, file search, document symbols, source preview, recent entry points and explicit symbol actions.

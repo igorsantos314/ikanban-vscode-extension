@@ -80,9 +80,6 @@ suite('iKanban extension', () => {
       'ikanban.initialize',
       'ikanban.open',
       'ikanban.openSpecExplorer',
-      'ikanban.exploreCodeFlow',
-      'ikanban.openCodeFlowExplorer',
-      'ikanban.showCodeFlowDiagnostics',
       'ikanban.createTask',
       'ikanban.validate',
       'ikanban.refresh',
@@ -130,15 +127,8 @@ suite('iKanban extension', () => {
     );
     const contextMenu = manifest.contributes?.menus?.['editor/context'];
     assert.ok(
-      contextMenu?.some(
-        (item) =>
-          item.command === 'ikanban.exploreCodeFlow' &&
-          typeof item.when === 'string' &&
-          item.when.includes('editorLangId == dart') &&
-          item.when.includes('editorLangId == typescript') &&
-          item.when.includes('editorLangId == javascript'),
-      ),
-      'Code Flow should be contributed to the Dart editor context menu',
+      !contextMenu?.some((item) => item.command === 'ikanban.exploreCodeFlow'),
+      'retired Code Flow commands should not be contributed to the editor context menu',
     );
   });
 
@@ -256,16 +246,6 @@ suite('iKanban extension', () => {
     await request<BoardSnapshot>('board/initialize', {});
     await vscode.commands.executeCommand('ikanban.open');
     await vscode.commands.executeCommand('ikanban.open');
-    assert.strictEqual(api.getOpenPanelCount(), 1);
-  });
-
-  test('opens the Code Flow area without a persisted session', async () => {
-    await api.openCodeFlowExplorer();
-    assert.strictEqual(api.getOpenPanelCount(), 1);
-  });
-
-  test('writes a Code Flow diagnostics summary to the output channel', async () => {
-    await api.showCodeFlowDiagnostics();
     assert.strictEqual(api.getOpenPanelCount(), 1);
   });
 

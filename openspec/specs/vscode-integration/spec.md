@@ -6,45 +6,6 @@ Defines the VS Code surface of iKanban: commands, workspace selection, trust han
 
 ## Requirements
 
-### Requirement: Command registration
-
-The extension SHALL register exactly the commands `ikanban.initialize`, `ikanban.open`, `ikanban.openSpecExplorer`, `ikanban.exploreCodeFlow`, `ikanban.openCodeFlowExplorer`, `ikanban.createTask`, `ikanban.validate`, `ikanban.refresh` and `ikanban.installAgentSkill`. The scaffold `ikanban.helloWorld` command SHALL be removed. Commands SHALL appear in the Command Palette with clear titles. Activation SHALL occur when one of the contributed commands is invoked or when an iKanban webview needs to be restored.
-
-#### Scenario: Commands available
-
-- **WHEN** the extension is activated
-- **THEN** all nine iKanban commands are registered and visible in the Command Palette
-
-#### Scenario: OpenSpec command is available
-
-- **WHEN** the user searches the Command Palette for the OpenSpec Explorer
-- **THEN** `iKanban: Open OpenSpec Explorer` is offered and opens the webview in the OpenSpec area
-
-#### Scenario: Code Flow commands are available
-
-- **WHEN** the user searches the Command Palette for Code Flow
-- **THEN** `iKanban: Explore Code Flow` and `iKanban: Open Code Flow Explorer` are offered
-
-#### Scenario: AI skill command is available
-
-- **WHEN** the user searches the Command Palette for the iKanban skill installer
-- **THEN** `ikanban.installAgentSkill` is offered with a clear title and installs the portable skill when invoked
-
-#### Scenario: Create task command is available
-
-- **WHEN** the user searches the Command Palette for creating a task
-- **THEN** `iKanban: Create New Task` is offered and starts the task creation flow
-
-#### Scenario: Hello World removed
-
-- **WHEN** the user searches the Command Palette for `Hello World`
-- **THEN** no iKanban Hello World command is offered
-
-#### Scenario: Command activation
-
-- **WHEN** the user runs `ikanban.open` before any board is open
-- **THEN** the extension activates and opens or restores the board interface
-
 ### Requirement: Workspace folder selection
 
 Before any board access, the extension SHALL determine the target workspace folder. With no open workspace folder it SHALL fail with a workspace-not-available message instead of touching the filesystem. With exactly one workspace folder it SHALL use that folder. With multiple workspace folders it SHALL ask the user to choose and SHALL remember the choice for the workspace session. If the remembered folder no longer exists, the extension SHALL ask again. Initialization SHALL use the same selection rules and SHALL operate only on the selected folder.
@@ -82,99 +43,6 @@ The extension SHALL respect VS Code workspace trust. In an untrusted workspace, 
 
 - **WHEN** the workspace is trusted
 - **THEN** initialize, open, validate and refresh operate normally
-
-### Requirement: Webview panel lifecycle
-
-`ikanban.open` SHALL open the Kanban interface in a webview panel in the editor area. `ikanban.openSpecExplorer` SHALL open or reveal the same iKanban webview in the OpenSpec area. `ikanban.exploreCodeFlow` SHALL open or reveal the same webview in the Code Flow area with a new flow from the active cursor, while `ikanban.openCodeFlowExplorer` SHALL open or reveal it without an entry symbol. The extension SHALL prevent unnecessary duplicate panels, reuse the existing panel, and reveal it when requested. The user SHALL be able to switch among Board, OpenSpec and Code Flow areas without closing the panel, and each area's applicable state SHALL be preserved while its element still exists. When the panel is reopened or revealed, the extension SHALL refresh the active area from disk. A restored Code Flow panel SHALL NOT restore a stale graph session; it SHALL open in the no-entry search state. The panel SHALL display meaningful empty, initialization, no-OpenSpec, no-flow, Dart-unavailable or error states without crashing or closing, and SHALL use the active VS Code theme.
-
-#### Scenario: Open creates one panel
-
-- **WHEN** the user runs `ikanban.open` twice
-- **THEN** only one board panel is present and the existing panel is revealed
-
-#### Scenario: Reopen refreshes state
-
-- **WHEN** the user closes and reopens the board after editing YAML externally
-- **THEN** the panel shows the current persisted state
-
-#### Scenario: Empty state before initialization
-
-- **WHEN** the selected workspace has no `.ikanban/board.yaml`
-- **THEN** the panel shows an initialization state with an action to initialize the board
-
-#### Scenario: Panel survives errors
-
-- **WHEN** loading the board, OpenSpec data or Code Flow data fails
-- **THEN** the panel remains open and displays the error with a retry action
-
-#### Scenario: OpenSpec reuses the panel
-
-- **WHEN** the board panel is already open and the user runs the OpenSpec command
-- **THEN** the existing iKanban panel is revealed in the OpenSpec area instead of creating a second panel
-
-#### Scenario: Code Flow reuses the panel
-
-- **WHEN** the user starts a flow while the iKanban panel is already open
-- **THEN** the existing panel is revealed in the Code Flow area instead of creating a second panel
-
-#### Scenario: Area switch preserves state
-
-- **WHEN** the user switches from Code Flow to the board and back while the session is still valid
-- **THEN** the Code Flow graph, selection and filters are shown again
-
-#### Scenario: Restore has no stale session
-
-- **WHEN** a Code Flow webview is restored after VS Code restarts
-- **THEN** it opens in the no-entry search state instead of showing a persisted graph
-
-### Requirement: Typed webview messaging
-
-React and the extension host SHALL communicate only through a centralized typed messaging protocol. Every request SHALL include a message type, a request ID when a response is expected, and a payload. Every response SHALL include the request ID and either validated data or a structured error containing a code and a user-readable message. The protocol SHALL include the board types `board/load`, `board/initialize`, `board/validate`, `column/create`, `column/update`, `column/delete`, `column/reorder`, `task/create`, `task/update`, `task/delete`, `task/move`, `checklist/create`, `checklist/update`, `checklist/delete`, `checklistItem/create`, `checklistItem/update`, `checklistItem/delete`, `checklistItem/toggle`; the OpenSpec types `openspec/load`, `openspec/element`, `openspec/compare`, `openspec/review/update`, `openspec/review/load`; the Code Flow types `codeflow/startFlow`, `codeflow/searchSymbols`, `codeflow/expandNode`, `codeflow/collapseNode`, `codeflow/discardBranch`, `codeflow/getSourceCode`, `codeflow/findImplementations`, `codeflow/bindImplementation`, `codeflow/refreshNode`, `codeflow/refreshFlow`, `codeflow/openInEditor` and `codeflow/disposeSession`; and `file/open`. Code Flow requests SHALL carry a session ID and request ID where applicable. The host SHALL push `openspec/updated` after a debounced OpenSpec change and SHALL push Code Flow graph changes incrementally. Every incoming message SHALL be validated against a runtime schema. Unknown message types, malformed payloads and missing request IDs where required SHALL be rejected with structured errors.
-
-#### Scenario: Valid request receives a response
-
-- **WHEN** the webview sends `task/update` with a request ID and a valid payload
-- **THEN** the host replies with the same request ID and the update result or a structured error
-
-#### Scenario: OpenSpec request receives a response
-
-- **WHEN** the webview sends `openspec/review/update` with a request ID and a valid payload
-- **THEN** the host persists the review update and replies with the authoritative review result or a structured error
-
-#### Scenario: Valid Code Flow request
-
-- **WHEN** the webview sends `codeflow/expandNode` with a request ID, session ID and node identity
-- **THEN** the host replies with that request ID and the incremental nodes and edges, or a structured error
-
-#### Scenario: Unknown message rejected
-
-- **WHEN** the webview sends an unregistered message type
-- **THEN** the host replies with an unsupported-message error and performs no filesystem or provider operation
-
-#### Scenario: Malformed payload rejected
-
-- **WHEN** a message payload fails schema validation
-- **THEN** the host replies with a validation error and does not trust any client-side validation
-
-#### Scenario: Structured error response
-
-- **WHEN** an application use case fails
-- **THEN** the response contains an error code and an actionable message without a raw stack trace
-
-#### Scenario: Request ID correlation
-
-- **WHEN** multiple requests are in flight
-- **THEN** each response is correlated to its request by ID and cannot resolve a different request
-
-#### Scenario: Stale session response rejected
-
-- **WHEN** a Code Flow response belongs to a session that was replaced
-- **THEN** the host and webview ignore it and the current session is unchanged
-
-#### Scenario: Incremental graph delivery
-
-- **WHEN** a node is expanded successfully
-- **THEN** the host sends only the new or changed nodes and edges, not the entire graph
 
 ### Requirement: Mutation handling and duplicate prevention
 
@@ -505,134 +373,126 @@ Updating SHALL be explicitly triggered by the user. When the user activates the 
 - **WHEN** more than one workspace folder is open
 - **THEN** skill status and updates use the same folder selection and remembered-choice rules as the other iKanban commands
 
-### Requirement: Code Flow editor entry points
+### Requirement: Command registration after flow retirement
 
-The extension SHALL contribute **Explore Code Flow** to the editor context menu for Dart files only. The command SHALL resolve the active document and cursor position, validate the Dart language, identify a valid root symbol or present a selection when several are valid, and open the Code Flow area with a new flow. The Command Palette equivalents SHALL be `iKanban: Explore Code Flow` and `iKanban: Open Code Flow Explorer`. When opened without an entry symbol, the feature SHALL offer explicit Dart symbol search and SHALL NOT query workspace symbols automatically. Non-Dart files SHALL NOT show the context-menu entry and SHALL receive a clear unsupported-language message if a command is invoked another way.
+The extension SHALL register exactly the commands `ikanban.initialize`, `ikanban.open`, `ikanban.openSpecExplorer`, `ikanban.createTask`, `ikanban.validate`, `ikanban.refresh` and `ikanban.installAgentSkill`. The retired Code Flow commands `ikanban.exploreCodeFlow`, `ikanban.openCodeFlowExplorer` and `ikanban.showCodeFlowDiagnostics` SHALL NOT be registered or contributed. The scaffold `ikanban.helloWorld` command SHALL be removed. Commands SHALL appear in the Command Palette with clear titles. Activation SHALL occur when one of the contributed commands is invoked or when an iKanban webview needs to be restored.
 
-#### Scenario: Dart context menu entry
+#### Scenario: Commands available
 
-- **WHEN** the user opens the editor context menu on a Dart file
-- **THEN** Explore Code Flow is offered
+- **WHEN** the extension is activated
+- **THEN** all seven remaining iKanban commands are registered and visible in the Command Palette
 
-#### Scenario: Non-Dart context menu is clean
+#### Scenario: OpenSpec command is available
 
-- **WHEN** the user opens the editor context menu on a non-Dart file
-- **THEN** Explore Code Flow is not offered
+- **WHEN** the user searches the Command Palette for the OpenSpec Explorer
+- **THEN** `iKanban: Open OpenSpec Explorer` is offered and opens the webview in the OpenSpec area
 
-#### Scenario: Start from the editor
+#### Scenario: Code Flow commands are absent
 
-- **WHEN** the user invokes Explore Code Flow with the cursor on a valid Dart method
-- **THEN** the Code Flow area opens with that method as the root and only its direct calls loaded
+- **WHEN** the user searches the Command Palette for Code Flow
+- **THEN** no Code Flow command is offered
 
-#### Scenario: Open without an entry
+#### Scenario: AI skill command is available
 
-- **WHEN** the user runs `iKanban: Open Code Flow Explorer`
-- **THEN** the area opens in the search state without a root graph or automatic workspace-symbol query
+- **WHEN** the user searches the Command Palette for the iKanban skill installer
+- **THEN** `ikanban.installAgentSkill` is offered with a clear title and installs the portable skill when invoked
 
-### Requirement: Code Flow host authority and limits
+#### Scenario: Create task command is available
 
-The Extension Host SHALL be the source of truth for Code Flow nodes, edges, generation, caches and pending work. The webview SHALL keep only presentation state and SHALL NOT access the filesystem or run semantic analysis. Graph updates SHALL be incremental and SHALL NOT serialize the complete graph or complete files on every change. The host SHALL enforce the configured node, edge, depth, visibility, concurrency, queue, cache, search, history and timeout limits before doing provider work. Requests that exceed a limit SHALL return a structured, user-readable restriction without discarding already loaded results.
+- **WHEN** the user searches the Command Palette for creating a task
+- **THEN** `iKanban: Create New Task` is offered and starts the task creation flow
 
-#### Scenario: Webview does not analyze
+#### Scenario: Hello World removed
 
-- **WHEN** the webview displays a graph or source
-- **THEN** it uses host-provided data and does not read files or call language providers directly
+- **WHEN** the user searches the Command Palette for `Hello World`
+- **THEN** no iKanban Hello World command is offered
 
-#### Scenario: Limit enforced by the host
+#### Scenario: Command activation
 
-- **WHEN** an expansion would exceed a configured limit
-- **THEN** the host refuses only that operation and returns the specific restriction
+- **WHEN** the user runs `ikanban.open` before any board is open
+- **THEN** the extension activates and opens or restores the board interface
 
-#### Scenario: Source is fetched on demand
+### Requirement: Webview panel lifecycle after flow retirement
 
-- **WHEN** the user selects a node
-- **THEN** the host sends only that symbol's source, not the source of every loaded node
+`ikanban.open` SHALL open the Kanban interface in a webview panel in the editor area. `ikanban.openSpecExplorer` SHALL open or reveal the same iKanban webview in the OpenSpec area. The extension SHALL prevent unnecessary duplicate panels, reuse the existing panel and reveal it when requested. The user SHALL be able to switch between the Board and OpenSpec areas without closing the panel, and each area's applicable state SHALL be preserved while its element still exists. When the panel is reopened or revealed, the extension SHALL refresh the active area from disk. The panel SHALL display meaningful empty, initialization, no-OpenSpec and error states without crashing or closing, and SHALL use the active VS Code theme. The retired Code Flow area SHALL NOT be created, restored or reachable.
 
-### Requirement: Code Flow workspace events and refresh
+#### Scenario: Open creates one panel
 
-The extension SHALL observe Dart document changes, saves, file renames, deletions, workspace-folder changes and relevant Dart analysis-configuration changes without creating its own index. It SHALL use open documents, including unsaved changes, for source reads. When an event can affect the active session, the extension SHALL invalidate the affected semantic caches, advance the analysis generation, discard outdated responses, mark affected nodes and edges stale and notify the webview. The MVP SHALL prefer conservative invalidation when indirect impact is uncertain and SHALL NOT rebuild the whole graph automatically after every change. The user SHALL be able to refresh a node, refresh the flow or start a new flow from the selected symbol.
+- **WHEN** the user runs `ikanban.open` twice
+- **THEN** only one board panel is present and the existing panel is revealed
 
-#### Scenario: Document edit
+#### Scenario: Reopen refreshes state
 
-- **WHEN** a Dart document used by the session changes
-- **THEN** the host invalidates affected analysis and the webview reports that the flow is outdated
+- **WHEN** the user closes and reopens the board after editing YAML externally
+- **THEN** the panel shows the current persisted state
 
-#### Scenario: Unsaved document
+#### Scenario: Empty state before initialization
 
-- **WHEN** the user has unsaved edits in an open Dart document and selects a symbol
-- **THEN** the host reads the current editor content
+- **WHEN** the selected workspace has no `.ikanban/board.yaml`
+- **THEN** the panel shows an initialization state with an action to initialize the board
 
-#### Scenario: File rename or delete
+#### Scenario: Panel survives errors
 
-- **WHEN** a file used by the session is renamed or deleted
-- **THEN** affected nodes are marked stale and the user is notified without crashing the panel
+- **WHEN** loading board or OpenSpec data fails
+- **THEN** the panel remains open and displays the error with a retry action
 
-#### Scenario: Conservative refresh
+#### Scenario: OpenSpec reuses the panel
 
-- **WHEN** the host cannot determine the exact indirect impact of a change
-- **THEN** it invalidates conservatively and does not rebuild the entire graph automatically
+- **WHEN** the board panel is already open and the user runs the OpenSpec command
+- **THEN** the existing iKanban panel is revealed in the OpenSpec area instead of creating a second panel
 
-### Requirement: Code Flow security and read-only isolation
+#### Scenario: Area switch preserves state
 
-Code Flow SHALL be read-only. It SHALL NOT modify analyzed files, execute project code, run Flutter or Dart commands, run package scripts or execute commands found in comments or configuration. It SHALL NOT send source code to external services, add source-containing telemetry, use a local HTTP server for webview communication or bypass VS Code or Dart extension security restrictions. All webview messages SHALL be validated, including URIs, symbol identifiers, session identifiers, ranges and argument limits. Reads SHALL be restricted to files authorized by the feature policy, with safe handling of symlinks and paths outside the workspace. The webview SHALL use an appropriate Content Security Policy and SHALL render source as text, never as executable HTML. The feature SHALL respect Workspace Trust. This policy SHALL NOT be presented as a guarantee of isolation from other installed VS Code language providers.
+- **WHEN** the user switches between Board and OpenSpec while both areas are available
+- **THEN** each area's loaded data and applicable reading position are preserved
 
-#### Scenario: Untrusted workspace
+#### Scenario: Code Flow is unreachable
 
-- **WHEN** the workspace is untrusted
-- **THEN** Code Flow remains read-only and does not execute code or write files
+- **WHEN** the webview is opened or restored
+- **THEN** no Code Flow area, command or persisted session is restored
 
-#### Scenario: Malicious message
+### Requirement: Typed webview messaging after flow retirement
 
-- **WHEN** the webview sends an invalid URI, oversized payload or unknown session
-- **THEN** the host rejects it without reading files or invoking a provider
+React and the extension host SHALL communicate only through a centralized typed messaging protocol. Every request SHALL include a message type, a request ID when a response is expected, and a payload. Every response SHALL include the request ID and either validated data or a structured error containing a code and a user-readable message. The protocol SHALL include the board types `board/load`, `board/initialize`, `board/validate`, `column/create`, `column/update`, `column/delete`, `column/reorder`, `task/create`, `task/update`, `task/delete`, `task/move`, `checklist/create`, `checklist/update`, `checklist/delete`, `checklistItem/create`, `checklistItem/update`, `checklistItem/delete`, `checklistItem/toggle`; the OpenSpec types `openspec/load`, `openspec/element`, `openspec/compare`, `openspec/review/update`, `openspec/review/load`; and `file/open`. The retired `codeflow/*` request types and incremental Code Flow graph pushes SHALL NOT be part of the protocol. The host SHALL push `openspec/updated` after a debounced OpenSpec change. Every incoming message SHALL be validated against a runtime schema. Unknown message types, malformed payloads and missing request IDs where required SHALL be rejected with structured errors.
 
-#### Scenario: Path outside the workspace
+#### Scenario: Valid request receives a response
 
-- **WHEN** a provider returns a URI outside the authorized workspace or package roots
-- **THEN** the feature handles it according to the external-code policy and does not read arbitrary files
+- **WHEN** the webview sends `task/update` with a request ID and a valid payload
+- **THEN** the host replies with the same request ID and the update result or a structured error
 
-#### Scenario: Source is text
+#### Scenario: OpenSpec request receives a response
 
-- **WHEN** source contains HTML or script-like content
-- **THEN** it is rendered as literal text and cannot execute
+- **WHEN** the webview sends `openspec/review/update` with a request ID and a valid payload
+- **THEN** the host persists the review update and replies with the authoritative review result or a structured error
 
-#### Scenario: No external transfer
+#### Scenario: Code Flow message is rejected
 
-- **WHEN** Code Flow analyzes a symbol
-- **THEN** no source is sent to an external service and no HTTP server is started
+- **WHEN** the webview sends a retired `codeflow/*` message
+- **THEN** the host rejects it as an unknown message and performs no filesystem or provider operation
 
-### Requirement: Code Flow lifecycle and non-regression
+#### Scenario: Unknown message rejected
 
-Closing the Code Flow area or the iKanban panel, switching workspace, starting a new flow or deactivating the extension SHALL dispose the active Code Flow session, caches, queued requests, timers, document listeners and provider listeners owned by the feature. No Code Flow background analysis SHALL continue without user interaction. Code Flow SHALL NOT modify or regress the Kanban board, task storage, OpenSpec Explorer, agent skill installation, existing commands or existing webview messaging.
+- **WHEN** the webview sends an unregistered message type
+- **THEN** the host replies with an unsupported-message error and performs no filesystem or provider operation
 
-#### Scenario: Close the panel
+#### Scenario: Malformed payload rejected
 
-- **WHEN** the iKanban panel is closed with an active Code Flow session
-- **THEN** the session, caches, queue, timers and listeners are disposed
+- **WHEN** a message payload fails schema validation
+- **THEN** the host replies with a validation error and does not trust any client-side validation
 
-#### Scenario: Switch workspace
+#### Scenario: Structured error response
 
-- **WHEN** the active workspace changes
-- **THEN** the previous Code Flow session and caches are not reused
+- **WHEN** an application use case fails
+- **THEN** the response contains an error code and an actionable message without a raw stack trace
 
-#### Scenario: Start a new flow
+#### Scenario: Request ID correlation
 
-- **WHEN** the user starts a new flow while another is active
-- **THEN** the previous session is invalidated and its queued responses cannot modify the new one
+- **WHEN** multiple requests are in flight
+- **THEN** each response is correlated to its request by ID and cannot resolve a different request
 
-#### Scenario: Kanban still works
+### Requirement: Remembered active area after flow retirement
 
-- **WHEN** Code Flow is available but unused
-- **THEN** the board, task panels, validation and OpenSpec Explorer continue to operate as before
-
-### Requirement: Remembered active area
-
-The webview SHALL persist the last active iKanban area (`board`, `openSpec` or `codeFlow`) in local storage so hiding or recreating the webview does not force the Board area. When the webview loads, it SHALL choose the area in this order: an explicit area supplied by the host or an explicit area activation message, then the persisted area for the workspace, then `board`. User navigation among Board, OpenSpec and Code Flow SHALL update the persisted area immediately. Explicit commands SHALL continue to activate their stated area and SHALL update the remembered area. A restored or recreated panel without an explicit area SHALL use the remembered area; if that area is Code Flow, it SHALL open in the no-entry search state because the graph session is not persisted.
-
-#### Scenario: Return to Code Flow after a webview recreation
-
-- **WHEN** the user was in Code Flow and the webview is hidden and recreated
-- **THEN** the webview opens in the Code Flow area in its no-entry search state instead of forcing Board
+The webview SHALL persist the last active iKanban area (`board` or `openSpec`) in local storage so hiding or recreating the webview does not force the Board area. When the webview loads, it SHALL choose the area in this order: an explicit area supplied by the host or an explicit area activation message, then the persisted area for the workspace, then `board`. User navigation between Board and OpenSpec SHALL update the persisted area immediately. Explicit commands SHALL continue to activate their stated area and SHALL update the remembered area. A persisted `codeFlow` value from an older installation SHALL be treated as invalid and SHALL fall back to `board`; the removed Code Flow area SHALL NOT be restored.
 
 #### Scenario: Return to OpenSpec
 
@@ -641,7 +501,7 @@ The webview SHALL persist the last active iKanban area (`board`, `openSpec` or `
 
 #### Scenario: Explicit command wins
 
-- **WHEN** the user runs `iKanban: Open Board` while the remembered area is Code Flow
+- **WHEN** the user runs `iKanban: Open Board` while the remembered area is OpenSpec
 - **THEN** the webview opens Board and remembers Board for the next restore
 
 #### Scenario: First visit defaults to Board
@@ -651,5 +511,10 @@ The webview SHALL persist the last active iKanban area (`board`, `openSpec` or `
 
 #### Scenario: Area navigation persists
 
-- **WHEN** the user switches from Board to Code Flow through the product navigation
-- **THEN** the Code Flow area becomes active and is remembered for the next webview recreation
+- **WHEN** the user switches from Board to OpenSpec through the product navigation
+- **THEN** the OpenSpec area becomes active and is remembered for the next webview recreation
+
+#### Scenario: Legacy Code Flow value falls back
+
+- **WHEN** local storage contains the retired `codeFlow` area value
+- **THEN** the webview ignores it and opens the Board area

@@ -38,7 +38,6 @@ import {
   writeActiveArea,
   type ProductArea,
 } from './areaPersistence';
-import { CodeFlowExplorer } from './codeflow/CodeFlowExplorer';
 import { OpenSpecExplorer } from './openspec/OpenSpecExplorer';
 import {
   boardReducer,
@@ -706,9 +705,6 @@ export function App({ client }: { client?: BoardClientLike }) {
       </div>
       <div className="flex min-h-0 flex-1 flex-col" hidden={activeArea !== 'openSpec'}>
         <OpenSpecExplorer client={boardClient} active={activeArea === 'openSpec'} />
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col" hidden={activeArea !== 'codeFlow'}>
-        <CodeFlowExplorer client={boardClient} active={activeArea === 'codeFlow'} />
       </div>
     </div>
   );

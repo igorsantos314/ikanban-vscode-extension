@@ -1,12 +1,12 @@
 {
   "name": "ikanban",
   "displayName": "iKanban",
-  "version": "0.6.0",
-  "file": "ikanban-0.6.0.vsix",
-  "downloadUrl": "downloads/ikanban-0.6.0.vsix",
-  "checksumUrl": "downloads/ikanban-0.6.0.vsix.sha256",
-  "sha256": "b6f69e86b4ce190fd49d702d64c17ff5df829889816281bd54db077e4dc37eac",
-  "size": 2446366,
-  "sizeLabel": "2.33 MB",
-  "releasedAt": "2026-12-03T14:03:12.890Z"
+  "version": "0.7.2",
+  "file": "ikanban-0.7.2.vsix",
+  "downloadUrl": "downloads/ikanban-0.7.2.vsix",
+  "checksumUrl": "downloads/ikanban-0.7.2.vsix.sha256",
+  "sha256": "b7c353fff7073a028b90f0a793d50ca77ed10112d7952455e478a58e7f3337f6",
+  "size": 1400640,
+  "sizeLabel": "1.34 MB",
+  "releasedAt": "2026-12-03T16:44:55.067Z"
 }

@@ -75,6 +75,31 @@ describe('explorerReducer', () => {
     expect(state.mode).toBe('focus');
     expect(state.tab).toBe('tasks');
   });
+
+  it('keeps the reading state when the index refreshes', () => {
+    let state = explorerReducer(initialExplorerState, {
+      type: 'select',
+      key: requirementEntry.key,
+    });
+    state = {
+      ...state,
+      expanded: { 'capability:task': true },
+      tab: 'tasks',
+      tabTouched: true,
+      mode: 'focus',
+      splitPercent: 44,
+    };
+    const updated = explorerReducer(state, {
+      type: 'index-updated',
+      index: indexWith([requirementEntry]),
+    });
+    expect(updated.expanded).toEqual({ 'capability:task': true });
+    expect(updated.tab).toBe('tasks');
+    expect(updated.tabTouched).toBe(true);
+    expect(updated.mode).toBe('focus');
+    expect(updated.splitPercent).toBe(44);
+    expect(updated.selectedKey).toBe(requirementEntry.key);
+  });
 });
 
 describe('filtering and review state', () => {

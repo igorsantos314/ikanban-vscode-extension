@@ -41,6 +41,18 @@ async function setup() {
 }
 
 describe('OpenSpecService', () => {
+  it('builds the same change twice without growing its tasks', async () => {
+    const { fs, rootUri } = await setup();
+    const scan = await scanOpenSpec(fs, rootUri);
+    const first = buildOpenSpecProject(scan).changes.get('add-quick-task')!;
+    const second = buildOpenSpecProject(scan).changes.get('add-quick-task')!;
+    expect(first.taskTotal).toBe(4);
+    expect(second.taskTotal).toBe(first.taskTotal);
+    expect(second.tasks?.groups.map((group) => group.total)).toEqual(
+      first.tasks?.groups.map((group) => group.total),
+    );
+  });
+
   it('builds the project index and serves element details', async () => {
     const { service } = await setup();
     const index = await service.loadProject();

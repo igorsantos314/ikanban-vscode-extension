@@ -2,12 +2,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {
+  OpenSpecChangeDetail,
+  OpenSpecChangeSummary,
   OpenSpecElementDetail,
   OpenSpecIndex,
   OpenSpecRequirementDetail,
 } from '../../shared/openspec';
 import type { BoardClientLike } from '../api/boardClient';
 import type { WebviewPushMessage } from '../../shared/protocol';
+import { ViewStateProvider } from '../ViewStateContext';
+import { createMemoryViewStateStorage, createViewStateStore } from '../viewState';
 import { OpenSpecExplorer } from './OpenSpecExplorer';
 
 const requirement: OpenSpecRequirementDetail = {
@@ -235,5 +239,178 @@ describe('OpenSpecExplorer', () => {
       expect(client.request).toHaveBeenCalledWith('openspec/review/update', expect.anything()),
     );
     expect(await screen.findAllByText('Reviewed')).not.toHaveLength(0);
+  });
+});
+
+const changeKey = 'change:add-quick-task';
+const changeSummary: OpenSpecChangeSummary = {
+  name: 'add-quick-task',
+  title: 'Add quick task',
+  path: 'openspec/changes/add-quick-task',
+  active: true,
+  artifactKinds: ['proposal', 'tasks'],
+  capabilities: [],
+  requirementCounts: { ADDED: 0, MODIFIED: 0, REMOVED: 0, RENAMED: 0 },
+  taskTotal: 1,
+  taskCompleted: 0,
+  taskProgress: 0,
+  source: { path: 'openspec/changes/add-quick-task/proposal.md' },
+};
+
+const changeDetail: OpenSpecChangeDetail = {
+  ...changeSummary,
+  tasks: {
+    groups: [
+      {
+        title: '1. Setup',
+        line: 3,
+        total: 1,
+        completed: 0,
+        tasks: [
+          { text: '1.1 Do it', completed: false, line: 5, subtasks: [] },
+        ],
+      },
+    ],
+    total: 1,
+    completed: 0,
+    pending: 1,
+  },
+  deltas: [],
+  artifacts: [],
+};
+
+const changeIndex: OpenSpecIndex = {
+  ...index,
+  counts: { ...index.counts, activeChanges: 1 },
+  activeChanges: [changeSummary],
+  search: [
+    ...index.search,
+    {
+      key: changeKey,
+      kind: 'change',
+      title: 'Add quick task',
+      context: 'Active Changes',
+      text: '',
+      path: 'openspec/changes/add-quick-task',
+      changeName: 'add-quick-task',
+      changeActive: true,
+      reviewable: false,
+    },
+  ],
+};
+
+const changeElement: OpenSpecElementDetail = {
+  key: changeKey,
+  kind: 'change',
+  title: 'Add quick task',
+  identifier: 'add-quick-task',
+  breadcrumb: ['Active Changes', 'Add quick task'],
+  source: { path: 'openspec/changes/add-quick-task/proposal.md' },
+  review: 'not-reviewed',
+  reviewable: false,
+  change: changeDetail,
+};
+
+function createChangeClient(): BoardClientLike & { request: ReturnType<typeof vi.fn> } {
+  const request = vi.fn(async (type: string) => {
+    if (type === 'openspec/load') {
+      return changeIndex;
+    }
+    if (type === 'openspec/review/load') {
+      return { records: [] };
+    }
+    if (type === 'openspec/element') {
+      return changeElement;
+    }
+    return null;
+  });
+  return {
+    request,
+    subscribe: () => () => undefined,
+    dispose: () => undefined,
+  } as unknown as BoardClientLike & { request: ReturnType<typeof vi.fn> };
+}
+
+describe('OpenSpecExplorer view state', () => {
+  it('restores the selected element, tab and split after a remount', async () => {
+    const store = createViewStateStore(
+      createMemoryViewStateStorage(),
+      'default-workspace',
+      { debounceMs: 0 },
+    );
+    store.update({
+      explorer: {
+        selectedKey: changeKey,
+        expanded: { 'group:active-changes': true, [changeKey]: true },
+        tab: 'tasks',
+        tabTouched: true,
+        mode: 'structured',
+        splitPercent: 40,
+      },
+    });
+
+    render(
+      <ViewStateProvider workspaceKey="default-workspace" store={store}>
+        <OpenSpecExplorer client={createChangeClient()} active />
+      </ViewStateProvider>,
+    );
+
+    expect(await screen.findByText('1.1 Do it')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Add quick task' })).toBeInTheDocument();
+    const tree = screen.getByLabelText('Specification tree');
+    expect(tree.getAttribute('style')).toContain('width: 40%');
+  });
+
+  it('restores focus mode', async () => {
+    const store = createViewStateStore(
+      createMemoryViewStateStorage(),
+      'default-workspace',
+      { debounceMs: 0 },
+    );
+    store.update({
+      explorer: {
+        selectedKey: changeKey,
+        expanded: { 'group:active-changes': true },
+        tab: 'tasks',
+        tabTouched: true,
+        mode: 'focus',
+        splitPercent: 32,
+      },
+    });
+
+    render(
+      <ViewStateProvider workspaceKey="default-workspace" store={store}>
+        <OpenSpecExplorer client={createChangeClient()} active />
+      </ViewStateProvider>,
+    );
+
+    expect(await screen.findByRole('button', { name: 'Show tree' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Specification tree')).not.toBeInTheDocument();
+  });
+
+  it('falls back to the overview when the saved selection disappeared', async () => {
+    const store = createViewStateStore(
+      createMemoryViewStateStorage(),
+      'default-workspace',
+      { debounceMs: 0 },
+    );
+    store.update({
+      explorer: {
+        selectedKey: 'requirement:gone',
+        expanded: {},
+        tab: 'overview',
+        tabTouched: false,
+        mode: 'structured',
+        splitPercent: 32,
+      },
+    });
+
+    render(
+      <ViewStateProvider workspaceKey="default-workspace" store={store}>
+        <OpenSpecExplorer client={createClient()} active />
+      </ViewStateProvider>,
+    );
+
+    expect(await screen.findByText('OpenSpec project')).toBeInTheDocument();
   });
 });

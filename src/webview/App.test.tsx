@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardSnapshot, TaskView } from '../shared/board';
@@ -7,6 +7,10 @@ import type { BoardClientLike } from './api/boardClient';
 import type { ProtocolRequestType, WebviewPushMessage } from '../shared/protocol';
 import { formatDeadline } from './formatDeadline';
 import { App } from './App';
+import {
+  createMemoryViewStateStorage,
+  createViewStateStore,
+} from './viewState';
 
 function task(overrides: Partial<TaskView> = {}): TaskView {
   return {
@@ -106,6 +110,20 @@ function fakeClient(options: FakeOptions = {}) {
     push: (message: WebviewPushMessage) => listener?.(message),
     unsubscribe,
   };
+}
+
+function defineScrollMetrics(
+  element: HTMLElement,
+  metrics: {
+    scrollHeight?: number;
+    clientHeight?: number;
+    scrollWidth?: number;
+    clientWidth?: number;
+  },
+): void {
+  for (const [name, value] of Object.entries(metrics)) {
+    Object.defineProperty(element, name, { value, configurable: true });
+  }
 }
 
 describe('App', () => {
@@ -215,6 +233,129 @@ describe('App', () => {
       client.push({ type: 'area/activated', area: 'openSpec', version: 1 });
     });
     expect(localStorage.getItem('ikanban.activeArea')).toBe('openSpec');
+  });
+
+  it('restores the active area from the versioned view state', async () => {
+    const storage = createMemoryViewStateStorage();
+    const store = createViewStateStore(storage, 'default-workspace', { debounceMs: 0 });
+    store.update({ area: 'openSpec' });
+    const client = fakeClient({
+      load: snapshot(),
+      onRequest: (type) => {
+        if (type === 'openspec/load') {
+          return emptyOpenSpecIndex('Workspace');
+        }
+        if (type === 'openspec/review/load') {
+          return { records: [] };
+        }
+        return undefined;
+      },
+    });
+    render(<App client={client.client} viewStateStore={store} />);
+    expect(await screen.findByText('OpenSpec Explorer')).toBeInTheDocument();
+  });
+
+  it('restores per-column and horizontal scroll after a remount', async () => {
+    const storage = createMemoryViewStateStorage();
+    const store = createViewStateStore(storage, 'default-workspace', { debounceMs: 0 });
+    const first = fakeClient({ load: snapshot([task({ title: 'Keep me' })]) });
+    const firstView = render(<App client={first.client} viewStateStore={store} />);
+    await screen.findByText('Keep me');
+
+    const column = document.querySelector('.column-scroll') as HTMLDivElement;
+    defineScrollMetrics(column, { scrollHeight: 1200, clientHeight: 200 });
+    column.scrollTop = 300;
+    fireEvent.scroll(column);
+
+    const board = document.querySelector('.board-scroll') as HTMLDivElement;
+    defineScrollMetrics(board, { scrollWidth: 1200, clientWidth: 400 });
+    board.scrollLeft = 120;
+    fireEvent.scroll(board);
+    expect(store.getScroll('board:horizontal')).toEqual({ top: 0, left: 120 });
+    firstView.unmount();
+
+    const second = fakeClient({ load: snapshot([task({ title: 'Keep me' })]) });
+    render(<App client={second.client} viewStateStore={store} />);
+    await screen.findByText('Keep me');
+
+    const restoredColumn = document.querySelector('.column-scroll') as HTMLDivElement;
+    defineScrollMetrics(restoredColumn, { scrollHeight: 1200, clientHeight: 200 });
+    const restoredBoard = document.querySelector('.board-scroll') as HTMLDivElement;
+    defineScrollMetrics(restoredBoard, { scrollWidth: 1200, clientWidth: 400 });
+
+    await waitFor(() => expect(restoredColumn.scrollTop).toBe(300));
+    await waitFor(() => expect(restoredBoard.scrollLeft).toBe(120));
+  });
+
+  it('restores valid loaded pages after a remount', async () => {
+    const storage = createMemoryViewStateStorage();
+    const store = createViewStateStore(storage, 'default-workspace', { debounceMs: 0 });
+    const firstTask = task({ title: 'Page 1', position: 1024, revision: 'task-1-rev' });
+    const secondTask = task({
+      id: '550e8400-e29b-41d4-a716-446655440009',
+      title: 'Page 2',
+      position: 2048,
+      revision: 'task-2-rev',
+    });
+    const loaded = snapshot([firstTask]);
+    loaded.columns[0] = {
+      ...loaded.columns[0]!,
+      taskCount: 2,
+      tasksRevision: 'tasks-rev',
+      hasMore: true,
+      nextCursor: { position: 1024, taskId: firstTask.id },
+    };
+    store.setPage('backlog', {
+      cursor: { position: 2048, taskId: secondTask.id },
+      hasMore: false,
+      tasksRevision: 'tasks-rev',
+    });
+    const client = fakeClient({
+      load: loaded,
+      onRequest: (type) => {
+        if (type === 'task/page') {
+          return {
+            columnId: 'backlog',
+            tasks: [secondTask],
+            nextCursor: null,
+            hasMore: false,
+            taskCount: 2,
+            tasksRevision: 'tasks-rev',
+          };
+        }
+        return undefined;
+      },
+    });
+    render(<App client={client.client} viewStateStore={store} />);
+    expect(await screen.findByText('Page 1')).toBeInTheDocument();
+    expect(await screen.findByText('Page 2')).toBeInTheDocument();
+    expect(client.request).toHaveBeenCalledWith(
+      'task/page',
+      expect.objectContaining({ columnId: 'backlog' }),
+    );
+  });
+
+  it('does not restore pages whose task revision changed', async () => {
+    const storage = createMemoryViewStateStorage();
+    const store = createViewStateStore(storage, 'default-workspace', { debounceMs: 0 });
+    const loaded = snapshot([task({ title: 'Page 1' })]);
+    loaded.columns[0] = {
+      ...loaded.columns[0]!,
+      taskCount: 2,
+      tasksRevision: 'new-revision',
+      hasMore: true,
+      nextCursor: { position: 1024, taskId: task().id },
+    };
+    store.setPage('backlog', {
+      cursor: { position: 2048, taskId: 'old-task' },
+      hasMore: false,
+      tasksRevision: 'old-revision',
+    });
+    const client = fakeClient({ load: loaded });
+    render(<App client={client.client} viewStateStore={store} />);
+    await screen.findByText('Page 1');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(client.request).not.toHaveBeenCalledWith('task/page', expect.anything());
   });
 
   it('renders board metadata, tags, priority and checklist progress', async () => {    const fixes = task();

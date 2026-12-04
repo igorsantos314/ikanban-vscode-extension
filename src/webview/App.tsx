@@ -38,6 +38,8 @@ import {
   writeActiveArea,
   type ProductArea,
 } from './areaPersistence';
+import { ViewStateProvider, usePersistedScroll, useViewStateStore } from './ViewStateContext';
+import { workspaceKeyFromDocument, type ViewStateStore } from './viewState';
 import { OpenSpecExplorer } from './openspec/OpenSpecExplorer';
 import {
   boardReducer,
@@ -48,7 +50,23 @@ import {
 import { useDragPreview } from './useDragPreview';
 import { useColumnDrag } from './useColumnDrag';
 
-export function App({ client }: { client?: BoardClientLike }) {
+export function App({
+  client,
+  viewStateStore,
+}: {
+  client?: BoardClientLike;
+  viewStateStore?: ViewStateStore;
+}) {
+  const workspaceKey = workspaceKeyFromDocument();
+  return (
+    <ViewStateProvider workspaceKey={workspaceKey} {...(viewStateStore ? { store: viewStateStore } : {})}>
+      <AppContent client={client} />
+    </ViewStateProvider>
+  );
+}
+
+function AppContent({ client }: { client?: BoardClientLike }) {
+  const viewStore = useViewStateStore();
   const ownedClient = useMemo(() => (client ? undefined : createWebviewBoardClient()), [client]);
   const boardClient = client ?? ownedClient;
   const [state, dispatch] = useReducer(boardReducer, initialBoardState);
@@ -56,7 +74,7 @@ export function App({ client }: { client?: BoardClientLike }) {
     const explicit = document.body.dataset.area;
     return isProductArea(explicit)
       ? explicit
-      : readActiveArea() ?? 'board';
+      : readActiveArea() ?? viewStore.current().area;
   });
   const [moveInProgress, setMoveInProgress] = useState(false);
   const deletedTaskIdsRef = useRef(new Set<string>());
@@ -66,8 +84,13 @@ export function App({ client }: { client?: BoardClientLike }) {
     const explicit = document.body.dataset.area;
     if (isProductArea(explicit)) {
       writeActiveArea(explicit);
+      viewStore.update({ area: explicit });
     }
-  }, []);
+  }, [viewStore]);
+
+  useEffect(() => {
+    viewStore.update({ area: activeArea });
+  }, [activeArea, viewStore]);
 
   const changeArea = useCallback((area: ProductArea) => {
     setActiveArea(area);
@@ -114,6 +137,68 @@ export function App({ client }: { client?: BoardClientLike }) {
     },
     [ownedClient],
   );
+
+  const boardScrollRef = usePersistedScroll<HTMLDivElement>(
+    'board:horizontal',
+    'horizontal',
+    state.status,
+  );
+  const savedPagesRef = useRef(viewStore.current().pages);
+  const restoredPagesRef = useRef(false);
+
+  useEffect(() => {
+    for (const [columnId, page] of Object.entries(state.pages)) {
+      viewStore.setPage(columnId, {
+        cursor: page.cursor,
+        hasMore: page.hasMore,
+        tasksRevision: page.tasksRevision,
+      });
+    }
+  }, [state.pages, viewStore]);
+
+  useEffect(() => {
+    if (state.status !== 'ready' || !state.snapshot || !boardClient || restoredPagesRef.current) {
+      return;
+    }
+    restoredPagesRef.current = true;
+    const saved = savedPagesRef.current;
+    const columns = state.snapshot.columns;
+    void (async () => {
+      for (const column of columns) {
+        const target = saved[column.id];
+        const initial = state.pages[column.id];
+        if (
+          !target ||
+          !initial ||
+          !column.tasksRevision ||
+          target.tasksRevision !== column.tasksRevision
+        ) {
+          continue;
+        }
+        let page = initial;
+        let guard = 0;
+        while (page.hasMore && !sameCursor(page.cursor, target.cursor) && guard < 25) {
+          try {
+            const next = await boardClient.request<TaskPage>('task/page', {
+              columnId: column.id,
+              cursor: page.cursor,
+              expectedTasksRevision: page.tasksRevision,
+            });
+            dispatch({ type: 'page-loaded', columnId: column.id, page: next });
+            page = {
+              cursor: next.nextCursor,
+              hasMore: next.hasMore,
+              tasksRevision: next.tasksRevision,
+              status: next.hasMore ? 'idle' : 'end',
+            };
+          } catch {
+            break;
+          }
+          guard += 1;
+        }
+      }
+    })();
+  }, [boardClient, state.pages, state.snapshot, state.status]);
 
   const snapshot = state.snapshot;
   const columns = useMemo(() => snapshot?.columns ?? [], [snapshot]);
@@ -573,7 +658,10 @@ export function App({ client }: { client?: BoardClientLike }) {
             onDragEnd={handleDragEnd}
             onDragCancel={handleDragCancel}
           >
-            <div className="board-scroll flex min-h-0 flex-1 items-stretch overflow-x-auto">
+            <div
+              ref={boardScrollRef}
+              className="board-scroll flex min-h-0 flex-1 items-stretch overflow-x-auto"
+            >
               {previewColumns.map((column) => (
                 <BoardColumn
                   key={column.id}
@@ -788,4 +876,14 @@ function messageOf(error: unknown): string {
     return error.message;
   }
   return error instanceof Error ? error.message : 'An unexpected error occurred.';
+}
+
+function sameCursor(
+  a: { position: number; taskId: string } | null,
+  b: { position: number; taskId: string } | null,
+): boolean {
+  if (!a || !b) {
+    return a === b;
+  }
+  return a.position === b.position && a.taskId === b.taskId;
 }

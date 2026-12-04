@@ -5,6 +5,7 @@ export interface WebviewHtmlOptions {
   styleUri: string;
   title: string;
   area?: 'board' | 'openSpec';
+  workspaceKey?: string;
 }
 
 function escapeAttribute(value: string): string {
@@ -26,6 +27,9 @@ export function buildWebviewHtml(options: WebviewHtmlOptions): string {
   const areaAttribute = options.area
     ? ` data-area="${escapeAttribute(options.area)}"`
     : '';
+  const workspaceAttribute = options.workspaceKey
+    ? ` data-workspace="${escapeAttribute(options.workspaceKey)}"`
+    : '';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -36,7 +40,7 @@ export function buildWebviewHtml(options: WebviewHtmlOptions): string {
   <link rel="stylesheet" href="${escapeAttribute(options.styleUri)}" />
   <title>${escapeAttribute(options.title)}</title>
 </head>
-<body${areaAttribute}>
+<body${areaAttribute}${workspaceAttribute}>
   <div id="root"></div>
   <script nonce="${escapeAttribute(options.nonce)}" src="${escapeAttribute(options.scriptUri)}"></script>
 </body>

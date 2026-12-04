@@ -109,6 +109,16 @@ The Explorer discovers `openspec/specs`, active changes, archived changes and `c
 
 All OpenSpec documents remain read-only and authoritative. The Explorer never creates, edits, archives or applies a change. Human review state such as `Reviewed`, `Needs Revision`, notes and `Content Updated` is stored separately in `.ikanban/.openspec-review/reviews.json`; it never changes source Markdown and is not OpenSpec approval or proof that implementation or tests are complete. Review records are scoped to the selected workspace, and an untrusted workspace cannot write them. The Explorer works offline and does not require an AI service.
 
+## Keeping your place
+
+The iKanban board and the OpenSpec Explorer remember the reading position while
+you work. Switching to another editor tab and returning keeps the active area,
+each board column's scroll offset and loaded pages, the selected OpenSpec
+element, expanded tree nodes, active tab and reading mode. Reloading the webview
+for the same workspace restores the same compact position. Only UI state is
+stored (offsets, identifiers and cursors); task and OpenSpec content always come
+from the files on disk.
+
 ## Retired features
 
 Code Flow Explorer and the planned Business Flow Explorer were retired in

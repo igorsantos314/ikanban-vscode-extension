@@ -3,10 +3,9 @@ import type {
   ProtocolResponse,
   WebviewPushMessage,
 } from '../../shared/protocol';
+import { acquireWebviewApi, type VsCodeApiLike } from '../vscodeApi';
 
-export interface VsCodeApiLike {
-  postMessage(message: unknown): void;
-}
+export type { VsCodeApiLike } from '../vscodeApi';
 
 export interface BoardClientLike {
   request<T = unknown>(type: ProtocolRequestType, payload: unknown): Promise<T>;
@@ -109,15 +108,11 @@ export class BoardClient implements BoardClientLike {
 }
 
 export function createWebviewBoardClient(): BoardClient {
-  const acquire = (
-    globalThis as typeof globalThis & {
-      acquireVsCodeApi?: () => VsCodeApiLike;
-    }
-  ).acquireVsCodeApi;
-  if (!acquire) {
+  const api = acquireWebviewApi();
+  if (!api) {
     throw new Error('The VS Code webview API is unavailable.');
   }
-  return new BoardClient(acquire());
+  return new BoardClient(api);
 }
 
 function createRequestId(): string {

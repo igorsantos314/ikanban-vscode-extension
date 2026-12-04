@@ -250,37 +250,72 @@ export function parseTasksDocument(text: string): OpenSpecTaskDocument {
     if (tasks.length === 0) {
       continue;
     }
-    const flattened = flattenTasks(tasks);
     groups.push({
       title: section.title,
       line: section.line,
       tasks,
-      total: flattened.length,
-      completed: flattened.filter((task) => task.completed).length,
+      total: 0,
+      completed: 0,
     });
   }
 
   if (groups.length === 0) {
     const tasks = tasksFromBlocks(parsed.blocks);
     if (tasks.length > 0) {
-      const flattened = flattenTasks(tasks);
       groups.push({
         title: 'Tasks',
         line: 1,
         tasks,
-        total: flattened.length,
-        completed: flattened.filter((task) => task.completed).length,
+        total: 0,
+        completed: 0,
       });
     }
   }
 
-  const all = groups.flatMap((group) => flattenTasks(group.tasks));
+  // A source line can host at most one task. Deduplicating by line keeps a
+  // document that is processed twice from rendering its tasks twice, while two
+  // distinct lines with identical text remain two genuine tasks.
+  const seenLines = new Set<number>();
+  const uniqueGroups: OpenSpecTaskGroup[] = [];
+  for (const group of groups) {
+    const tasks = dedupeTasksByLine(group.tasks, seenLines);
+    if (tasks.length === 0) {
+      continue;
+    }
+    const flattened = flattenTasks(tasks);
+    uniqueGroups.push({
+      ...group,
+      tasks,
+      total: flattened.length,
+      completed: flattened.filter((task) => task.completed).length,
+    });
+  }
+
+  const all = uniqueGroups.flatMap((group) => flattenTasks(group.tasks));
   return {
-    groups,
+    groups: uniqueGroups,
     total: all.length,
     completed: all.filter((task) => task.completed).length,
     pending: all.filter((task) => !task.completed).length,
   };
+}
+
+export function dedupeTasksByLine(
+  tasks: readonly OpenSpecTask[],
+  seenLines: Set<number> = new Set<number>(),
+): OpenSpecTask[] {
+  const result: OpenSpecTask[] = [];
+  for (const task of tasks) {
+    if (seenLines.has(task.line)) {
+      continue;
+    }
+    seenLines.add(task.line);
+    result.push({
+      ...task,
+      subtasks: dedupeTasksByLine(task.subtasks, seenLines),
+    });
+  }
+  return result;
 }
 
 function tasksFromBlocks(

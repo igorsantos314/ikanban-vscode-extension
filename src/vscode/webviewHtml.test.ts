@@ -35,6 +35,15 @@ describe('webview HTML', () => {
     );
   });
 
+  it('exposes the workspace key used to scope view state', () => {
+    expect(
+      buildWebviewHtml({ ...options, workspaceKey: 'file:///workspace/a' }),
+    ).toContain('data-workspace="file:///workspace/a"');
+    expect(
+      buildWebviewHtml({ ...options, area: 'board', workspaceKey: 'ws-1' }),
+    ).toContain('<body data-area="board" data-workspace="ws-1">');
+  });
+
   it('shows build instructions when assets are missing', () => {
     const html = buildMissingAssetsHtml('iKanban');
     expect(html).toContain('npm run build:webview');

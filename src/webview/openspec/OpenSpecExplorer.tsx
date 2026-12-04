@@ -10,6 +10,7 @@ import type { WebviewPushMessage } from '../../shared/protocol';
 import type { BoardClientLike } from '../api/boardClient';
 import { OpenSpecDetails, type DetailsActions } from './OpenSpecDetails';
 import { SpecTree } from './SpecTree';
+import { usePersistedScroll, useViewStateStore } from '../ViewStateContext';
 import {
   entryMatchesFilters,
   explorerReducer,
@@ -42,7 +43,22 @@ export function OpenSpecExplorer({
   client?: BoardClientLike;
   active: boolean;
 }) {
-  const [state, dispatch] = useReducer(explorerReducer, initialExplorerState);
+  const store = useViewStateStore();
+  const [state, dispatch] = useReducer(explorerReducer, initialExplorerState, (base) => {
+    const saved = store.current().explorer;
+    return {
+      ...base,
+      ...(saved.selectedKey ? { selectedKey: saved.selectedKey } : {}),
+      expanded: saved.expanded,
+      tab: saved.tab as ExplorerTab,
+      tabTouched: saved.tabTouched,
+      mode: saved.mode as ReadingMode,
+      splitPercent: saved.splitPercent,
+    };
+  });
+  const savedSelectionRef = useRef(store.current().explorer.selectedKey);
+  const treeScrollRef = usePersistedScroll<HTMLElement>('openspec:tree', 'vertical', state.mode);
+  const detailsScrollRef = usePersistedScroll<HTMLElement>('openspec:details');
   const [searchInput, setSearchInput] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const loadedRef = useRef(false);
@@ -83,8 +99,16 @@ export function OpenSpecExplorer({
       ]);
       dispatch({ type: 'load-success', index });
       dispatch({ type: 'reviews-success', records: reviewData.records });
-      if (selectedRef.current) {
-        await loadElement(selectedRef.current);
+      const saved = savedSelectionRef.current;
+      savedSelectionRef.current = undefined;
+      const target = saved ?? selectedRef.current;
+      if (target && index.search.some((entry) => entry.key === target)) {
+        selectedRef.current = target;
+        dispatch({ type: 'select', key: target });
+        await loadElement(target);
+      } else if (target) {
+        selectedRef.current = undefined;
+        dispatch({ type: 'clear-selection' });
       }
     } catch (error) {
       dispatch({
@@ -109,8 +133,14 @@ export function OpenSpecExplorer({
     return client.subscribe((message: WebviewPushMessage) => {
       if (message.type === 'openspec/updated') {
         dispatch({ type: 'index-updated', index: message.index });
-        if (selectedRef.current) {
-          void loadElement(selectedRef.current);
+        const key = selectedRef.current;
+        if (key) {
+          if (message.index.search.some((entry) => entry.key === key)) {
+            void loadElement(key);
+          } else {
+            selectedRef.current = undefined;
+            dispatch({ type: 'clear-selection' });
+          }
         }
       } else if (message.type === 'openspec/error') {
         dispatch({ type: 'load-error', message: message.error.message });
@@ -122,6 +152,31 @@ export function OpenSpecExplorer({
     const handle = window.setTimeout(() => dispatch({ type: 'query', query: searchInput }), 180);
     return () => window.clearTimeout(handle);
   }, [searchInput]);
+
+  useEffect(() => {
+    if (state.status !== 'ready') {
+      return;
+    }
+    store.update({
+      explorer: {
+        selectedKey: state.selectedKey,
+        expanded: state.expanded,
+        tab: state.tab,
+        tabTouched: state.tabTouched,
+        mode: state.mode,
+        splitPercent: state.splitPercent,
+      },
+    });
+  }, [
+    store,
+    state.status,
+    state.selectedKey,
+    state.expanded,
+    state.tab,
+    state.tabTouched,
+    state.mode,
+    state.splitPercent,
+  ]);
 
   const tree = useMemo(() => {
     if (!state.index) {
@@ -400,6 +455,7 @@ export function OpenSpecExplorer({
         {state.mode !== 'focus' ? (
           <>
             <aside
+              ref={treeScrollRef}
               className="os-tree-pane"
               style={{ width: `${state.splitPercent}%` }}
               aria-label="Specification tree"
@@ -471,7 +527,7 @@ export function OpenSpecExplorer({
             />
           </>
         ) : null}
-        <main className="os-details-pane" aria-label="OpenSpec details">
+        <main ref={detailsScrollRef} className="os-details-pane" aria-label="OpenSpec details">
           {state.mode === 'focus' ? (
             <button
               type="button"

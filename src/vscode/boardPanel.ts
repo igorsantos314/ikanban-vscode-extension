@@ -26,6 +26,7 @@ import {
 import { OpenSpecMessageRouter } from './openspecMessageRouter';
 import { OpenSpecWatcher } from './openspecWatcher';
 import { PanelMessageRouter } from './panelMessageRouter';
+import { boardPanelOptions, shouldReusePanel, snapshotFingerprint } from './panelOptions';
 import { buildMissingAssetsHtml, buildWebviewHtml } from './webviewHtml';
 
 export interface BoardPanelDependencies {
@@ -50,7 +51,7 @@ export class BoardPanel {
   ): Promise<BoardPanel> {
     const rootKey = dependencies.session.rootUri.toString();
     if (BoardPanel.current) {
-      if (BoardPanel.current.rootKey === rootKey) {
+      if (shouldReusePanel(BoardPanel.current.rootKey, rootKey)) {
         BoardPanel.current.panel.reveal();
         await BoardPanel.current.refresh();
         if (area) {
@@ -65,11 +66,7 @@ export class BoardPanel {
       'ikanban.board',
       'iKanban',
       ViewColumn.Active,
-      {
-        enableScripts: true,
-        retainContextWhenHidden: false,
-        localResourceRoots: [distRoot(dependencies.extensionUri)],
-      },
+      boardPanelOptions([distRoot(dependencies.extensionUri)]),
     );
     const instance = new BoardPanel(panel, dependencies, area);
     BoardPanel.current = instance;
@@ -95,6 +92,7 @@ export class BoardPanel {
   private readonly rootKey: string;
   private version = 0;
   private disposed = false;
+  private lastFingerprint: string | undefined;
 
   private constructor(
     private readonly panel: WebviewPanel,
@@ -192,7 +190,11 @@ export class BoardPanel {
     try {
       const snapshot = await this.dependencies.session.service.loadBoard();
       this.dependencies.diagnostics.publish(snapshot.issues);
-      await this.pushSnapshot(snapshot);
+      const fingerprint = snapshotFingerprint(snapshot);
+      if (fingerprint !== this.lastFingerprint) {
+        this.lastFingerprint = fingerprint;
+        await this.pushSnapshot(snapshot);
+      }
       return snapshot;
     } catch (error) {
       this.log('Could not refresh the board', error);
@@ -270,6 +272,7 @@ export class BoardPanel {
       scriptUri: this.panel.webview.asWebviewUri(script).toString(),
       styleUri: this.panel.webview.asWebviewUri(style).toString(),
       title: 'iKanban',
+      workspaceKey: this.rootKey,
       ...(this.area ? { area: this.area } : {}),
     });
   }

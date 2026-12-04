@@ -758,7 +758,7 @@ function ArtifactSections({
   );
 }
 
-function TasksView({ tasks }: { tasks: OpenSpecTaskDocument }) {
+export function TasksView({ tasks }: { tasks: OpenSpecTaskDocument }) {
   return (
     <div className="os-tasks">
       <div className="os-progress-summary">
@@ -793,8 +793,8 @@ function TasksView({ tasks }: { tasks: OpenSpecTaskDocument }) {
 function TaskList({ tasks }: { tasks: OpenSpecTaskDocument['groups'][number]['tasks'] }) {
   return (
     <ul className="os-task-list">
-      {tasks.map((task, index) => (
-        <li key={`${task.line}-${index}`} className="os-task">
+      {tasks.map((task) => (
+        <li key={task.line} className="os-task">
           <span className={`os-task-check ${task.completed ? 'os-task-check-done' : ''}`} aria-hidden="true">
             {task.completed ? '✓' : '○'}
           </span>

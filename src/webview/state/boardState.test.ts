@@ -104,6 +104,45 @@ describe('boardReducer', () => {
     expect(removed.snapshot?.columns[0]?.taskCount).toBe(0);
   });
 
+  it('keeps loaded pages when a visibility refresh returns the same revision', () => {
+    const first = snapshot([task({ id: 'task-1', title: 'Page 1' })]);
+    first.columns[0] = {
+      ...first.columns[0]!,
+      taskCount: 2,
+      tasksRevision: 'tasks-rev',
+      hasMore: true,
+      nextCursor: { position: 1024, taskId: 'task-1' },
+    };
+    let state = boardReducer(initialBoardState, { type: 'loaded', snapshot: first });
+    state = boardReducer(state, {
+      type: 'page-loaded',
+      columnId: 'backlog',
+      page: {
+        columnId: 'backlog',
+        tasks: [task({ id: 'task-2', title: 'Page 2', position: 2048 })],
+        nextCursor: null,
+        hasMore: false,
+        taskCount: 2,
+        tasksRevision: 'tasks-rev',
+      },
+    });
+    expect(state.snapshot?.tasks).toHaveLength(2);
+
+    const sameRevision = boardReducer(state, { type: 'loaded', snapshot: first });
+    expect(sameRevision.snapshot?.tasks).toHaveLength(2);
+
+    const changedRevision = snapshot([task({ id: 'task-1', title: 'Page 1' })]);
+    changedRevision.columns[0] = {
+      ...changedRevision.columns[0]!,
+      taskCount: 2,
+      tasksRevision: 'tasks-rev-2',
+      hasMore: true,
+      nextCursor: { position: 1024, taskId: 'task-1' },
+    };
+    const reset = boardReducer(state, { type: 'loaded', snapshot: changedRevision });
+    expect(reset.snapshot?.tasks).toHaveLength(1);
+  });
+
   it('keeps a dialog open when a watcher snapshot arrives', () => {
     const loaded = boardReducer(initialBoardState, {
       type: 'loaded',

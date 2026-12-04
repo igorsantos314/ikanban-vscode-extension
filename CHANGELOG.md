@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Keep the iKanban webview alive while it is hidden behind another editor tab, so the board and OpenSpec Explorer no longer reset to the top on return.
+- Persist a compact, versioned UI view state for the active workspace: active area, board scroll and valid loaded pages, OpenSpec selection, expanded tree, tab, reading mode and split position.
+- Skip a visibility refresh when the board snapshot did not change, avoiding a position reset on every reveal.
+- Make OpenSpec task presentation idempotent: each source task renders once through load and refresh, and tasks that repeat after a refresh no longer grow the list.
+- Added regression tests for task idempotence, view-state validation, scroll restoration, page restoration and panel lifecycle options.
+
 ## 0.7.0
 
 - Removed Code Flow Explorer from the extension: commands, editor menu, settings, panel area, protocol messages, providers, watchers, webview components, tests, fixtures and Code Flow-only dependencies.

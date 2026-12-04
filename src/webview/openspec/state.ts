@@ -50,6 +50,7 @@ export type ExplorerAction =
   | { type: 'reviews-success'; records: OpenSpecReviewRecord[] }
   | { type: 'index-updated'; index: OpenSpecIndex }
   | { type: 'select'; key: string }
+  | { type: 'clear-selection' }
   | { type: 'element-loading' }
   | { type: 'element-success'; element: OpenSpecElementDetail }
   | { type: 'element-missing' }
@@ -94,7 +95,7 @@ export function explorerReducer(
       return { ...state, status: 'loading', error: undefined };
     case 'load-success':
       return {
-        ...state,
+        ...withValidSelection(state, action.index),
         status: 'ready',
         index: action.index,
         error: undefined,
@@ -108,25 +109,12 @@ export function explorerReducer(
           action.records.map((record) => [record.elementKey, record]),
         ),
       };
-    case 'index-updated': {
-      const selectedStillExists =
-        !state.selectedKey ||
-        action.index.search.some((entry) => entry.key === state.selectedKey) ||
-        state.selectedKey.startsWith('group:');
+    case 'index-updated':
       return {
-        ...state,
+        ...withValidSelection(state, action.index),
         status: 'ready',
         index: action.index,
-        ...(selectedStillExists
-          ? {}
-          : {
-              selectedKey: undefined,
-              element: undefined,
-              elementStatus: 'idle' as const,
-              compare: undefined,
-            }),
       };
-    }
     case 'select':
       return {
         ...state,
@@ -135,6 +123,14 @@ export function explorerReducer(
         elementStatus: 'loading',
         compare: undefined,
         tab: state.tabTouched ? state.tab : 'overview',
+      };
+    case 'clear-selection':
+      return {
+        ...state,
+        selectedKey: undefined,
+        element: undefined,
+        elementStatus: 'idle',
+        compare: undefined,
       };
     case 'element-loading':
       return { ...state, elementStatus: 'loading' };
@@ -265,4 +261,17 @@ export function entryMatchesFilters(
 
 function defaultTab(element: OpenSpecElementDetail): ExplorerTab {
   return element.kind === 'change' ? 'overview' : 'overview';
+}
+
+function withValidSelection(state: ExplorerState, index: OpenSpecIndex): ExplorerState {
+  if (!state.selectedKey || index.search.some((entry) => entry.key === state.selectedKey)) {
+    return state;
+  }
+  return {
+    ...state,
+    selectedKey: undefined,
+    element: undefined,
+    elementStatus: 'idle',
+    compare: undefined,
+  };
 }

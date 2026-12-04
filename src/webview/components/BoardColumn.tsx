@@ -4,6 +4,7 @@ import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { ColumnView, TaskView } from '../../shared/board';
 import type { CardLayout } from '../cardLayout';
 import type { ColumnPageState } from '../state/boardState';
+import { usePersistedScroll } from '../ViewStateContext';
 import { TaskCard, type KeyboardMoveDirection } from './TaskCard';
 
 export function BoardColumn({
@@ -36,7 +37,7 @@ export function BoardColumn({
   dragDisabled?: boolean;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `column:${column.id}` });
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollRef = usePersistedScroll<HTMLDivElement>(`board:column:${column.id}`);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -59,7 +60,7 @@ export function BoardColumn({
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [column.id, onLoadMore, page?.hasMore, page?.status]);
+  }, [column.id, onLoadMore, page?.hasMore, page?.status, scrollRef]);
   const {
     listeners,
     setNodeRef: setHeaderRef,

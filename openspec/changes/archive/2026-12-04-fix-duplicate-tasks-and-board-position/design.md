@@ -44,18 +44,24 @@ In addition to retaining the context, persist UI-only state with the webview sta
   version: 1,
   workspaceKey: string,
   area: 'board' | 'openSpec',
-  board: { scroll: { left: number; columns: Record<string, number> } },
+  scroll: Record<string, { top: number; left: number }>,
+  pages: Record<string, {
+    cursor: { position: number; taskId: string } | null,
+    hasMore: boolean,
+    tasksRevision: string
+  }>,
   explorer: {
     selectedKey?: string,
     expanded: Record<string, boolean>,
     tab: string,
+    tabTouched: boolean,
     mode: string,
-    splitPercent: number,
-    treeScroll: number,
-    detailsScroll: number
+    splitPercent: number
   }
 }
 ```
+
+Scroll offsets use one keyed map so the board's horizontal scroller, each column and the Explorer's tree/details panes share the same save/restore path.
 
 Only offsets, cursors and identifiers are stored; never task bodies or Markdown. Writes are debounced (~200 ms) and rAF-throttled on scroll. On load the state is validated: unknown version, malformed JSON, oversized payload or a foreign `workspaceKey` is discarded and replaced. The workspace key is injected next to the existing `data-area` attribute in the webview HTML.
 
@@ -86,7 +92,7 @@ Investigation of the reported `move-database-package-to-api` change shows that t
 
 Keep the visibility refresh so external edits are picked up, but rely on the existing revision merge: `mergeLoadedSnapshot` already keeps previously loaded pages when `tasksRevision` is unchanged. Add two guards:
 
-- Skip the refresh when the panel becomes visible within a short window and no watcher event fired (optional optimization).
+- The host computes a cheap snapshot fingerprint and does not push a snapshot when nothing changed, so a reveal cannot trigger a reset.
 - After a refresh, re-apply the saved scroll only if the rendered height changed; when the context was retained, do nothing.
 
 The OpenSpec refresh already replaces the index and reloads the selected element; it must not clear `expanded`, `tab`, `mode` or `splitPercent`.

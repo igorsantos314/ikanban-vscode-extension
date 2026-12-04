@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  dedupeTasksByLine,
   parseArtifactDocument,
   parseCapabilityDocument,
   parseDeltaDocument,
@@ -107,5 +110,51 @@ describe('parseArtifactDocument and parseTasksDocument', () => {
     expect(tasks.completed).toBe(2);
     expect(tasks.pending).toBe(2);
     expect(tasks.groups[0]?.tasks[0]?.subtasks[0]?.text).toContain('Register it');
+  });
+});
+
+describe('parseTasksDocument idempotence', () => {
+  const reported = readFileSync(
+    join(process.cwd(), 'src/test/fixtures/openspec/reported-tasks.md'),
+    'utf8',
+  );
+
+  it('renders each task from the reported change once per source line', () => {
+    const tasks = parseTasksDocument(reported);
+    const lines = tasks.groups.flatMap((group) =>
+      group.tasks.flatMap(function collect(task): number[] {
+        return [task.line, ...task.subtasks.flatMap(collect)];
+      }),
+    );
+    expect(tasks.total).toBe(30);
+    expect(new Set(lines).size).toBe(tasks.total);
+    expect(tasks.groups.flatMap((group) => group.tasks).map((task) => task.text)).toEqual(
+      expect.arrayContaining([expect.stringContaining('1.1 Consolidar')]),
+    );
+  });
+
+  it('does not grow after parsing the same document twice', () => {
+    const first = parseTasksDocument(reported);
+    const second = parseTasksDocument(reported);
+    expect(second.total).toBe(first.total);
+    expect(second.groups.map((group) => group.total)).toEqual(
+      first.groups.map((group) => group.total),
+    );
+  });
+
+  it('keeps identical task text on distinct source lines', () => {
+    const tasks = parseTasksDocument(
+      '# Tasks\n\n## 1. Group\n\n- [ ] 1.1 Same text\n- [ ] 1.2 Same text\n',
+    );
+    expect(tasks.total).toBe(2);
+    expect(tasks.groups[0]?.tasks.map((task) => task.text)).toEqual([
+      '1.1 Same text',
+      '1.2 Same text',
+    ]);
+  });
+
+  it('deduplicates tasks that repeat the same source line', () => {
+    const task = { text: '1.1 Repeated', completed: false, line: 5, subtasks: [] };
+    expect(dedupeTasksByLine([task, { ...task, subtasks: [] }])).toHaveLength(1);
   });
 });
